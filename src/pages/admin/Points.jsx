@@ -1,0 +1,75 @@
+// Teachers: quick +/- points per student, the automatic leaderboard, and recent entries.
+import { useMemo, useState } from 'react';
+import { Icon } from '../../components/Icon.jsx';
+import { Avatar, Card, Empty, H, Seg } from '../../components/ui.jsx';
+import { Leaderboard, PointsHistory, PointsPanel, signed } from '../../components/points.jsx';
+import { useApp } from '../../context.js';
+import { CURM, YEAR_END, YEAR_START } from '../../data/constants.js';
+import { monthRange, pointTotals } from '../../store/selectors.js';
+
+export function Points() {
+  const { state, t, tx } = useApp();
+  const [tab, setTab] = useState('quick');
+  const [cls, setCls] = useState('7');
+  const [q, setQ] = useState('');
+  const [open, setOpen] = useState(null);
+  const [mf, mt] = monthRange(CURM);
+  const month = useMemo(() => pointTotals(state.points, mf, mt), [state.points, mf, mt]);
+  const year = useMemo(() => pointTotals(state.points, YEAR_START, YEAR_END), [state.points]);
+  const list = state.students
+    .filter((s) => s.cls === cls && (!q || tx(s.name).toLowerCase().includes(q.toLowerCase()) || String(s.roll) === q.trim()))
+    .sort((a, b) => a.roll - b.roll);
+
+  return (
+    <div className="space-y-4">
+      <Seg val={tab} on={setTab} opts={[['quick', t('quick_pts')], ['board', t('ranking')], ['recent', t('recent_pts')]]} />
+
+      {tab === 'quick' && (
+        <Card c="overflow-hidden">
+          <div className="p-4 flex flex-col sm:flex-row gap-3 sm:items-center border-b border-slate-100">
+            <Seg val={cls} on={(c) => { setCls(c); setOpen(null); }} opts={[['7', t('cls7')], ['9', t('cls9')]]} />
+            <div className="relative flex-1">
+              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"><Icon n="search" /></span>
+              <input className="fld pl-10" placeholder={t('search')} value={q} onChange={(e) => setQ(e.target.value)} />
+            </div>
+          </div>
+          <div className="px-4 py-2 text-xs text-slate-500 bg-slate-50 flex items-center gap-1.5"><Icon n="trophy" s={13} />{t('quick_help')}</div>
+          <ul className="divide-y divide-slate-100">
+            {list.map((s) => {
+              const m = month[s.id]?.total || 0;
+              const y = year[s.id]?.total || 0;
+              const isOpen = open === s.id;
+              return (
+                <li key={s.id} className={isOpen ? 'bg-navy-50/40' : ''}>
+                  <button onClick={() => setOpen(isOpen ? null : s.id)} aria-expanded={isOpen} className="w-full px-4 py-2.5 flex items-center gap-3 text-left hover:bg-slate-50">
+                    <span className="w-6 text-xs text-slate-400 tabular-nums">{s.roll}</span>
+                    <Avatar name={s.name} photo={s.photo} size={36} />
+                    <span className="flex-1 min-w-0 font-semibold text-sm truncate">{tx(s.name)}</span>
+                    <span className="text-right leading-tight">
+                      <span className={'block font-extrabold tabular-nums ' + (m < 0 ? 'text-rose-700' : 'text-navy-900')}>{signed(m)}</span>
+                      <span className="block text-[11px] text-slate-500 whitespace-nowrap">{t('this_month')} · {t('year_short')} {signed(y)}</span>
+                    </span>
+                    <span className={'w-9 h-9 rounded-xl grid place-items-center transition ' + (isOpen ? 'bg-navy-700 text-white rotate-45' : 'bg-slate-100 text-navy-700')}><Icon n="plus" s={18} /></span>
+                  </button>
+                  {isOpen && (
+                    <div className="px-4 pb-4 pt-1 space-y-4">
+                      <PointsPanel s={s} />
+                      <div><div className="text-xs font-bold text-slate-500 mb-1">{t('recent_pts')}</div><PointsHistory sid={s.id} limit={4} /></div>
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          {!list.length && <Empty />}
+        </Card>
+      )}
+
+      {tab === 'board' && <Leaderboard />}
+
+      {tab === 'recent' && (
+        <Card c="p-5"><H>{t('recent_pts')}</H><PointsHistory showName limit={60} /></Card>
+      )}
+    </div>
+  );
+}

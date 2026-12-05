@@ -1,0 +1,136 @@
+import { PostList } from '../../components/PostList.jsx';
+import { LineChart } from '../../components/charts.jsx';
+import { Avatar, Badge, Card, Empty, H, Meter, STC, STK, Stat, WaBtn } from '../../components/ui.jsx';
+import { useApp, useFmt } from '../../context.js';
+import { CURM, FEE_RATE } from '../../data/constants.js';
+import { absMsg } from '../../lib/messages.js';
+import { TODAY, money } from '../../lib/utils.js';
+import { feeOf } from '../../store/selectors.js';
+
+export function AdminDash({ go }) {
+  const { state, D, t, tx, lang } = useApp();
+  const f = useFmt();
+  const studs = state.students;
+  const c7 = studs.filter((s) => s.cls === "7").length, c9 = studs.length - c7;
+  let P = 0, tot = 0;
+  const abs = {};
+  const pm = /* @__PURE__ */ new Set();
+  Object.entries(state.attendance).forEach(([k, rec]) => {
+    if (!k.startsWith(TODAY + "|")) return;
+    const [, c, p] = k.split("|");
+    pm.add(c + p);
+    Object.entries(rec).forEach(([sid, v]) => {
+      tot++;
+      if (v === "A") (abs[sid] = abs[sid] || []).push(+p);
+      else P++;
+    });
+  });
+  const todayPct = tot ? Math.round(P / tot * 100) : null;
+  const exp = studs.filter((s) => s.batch !== "2027").reduce((a, s) => a + FEE_RATE[s.cls], 0);
+  const col = state.payments.filter((p) => p.month === CURM).reduce((a, p) => a + p.amount, 0);
+  const days = D.days.slice(-10);
+  const dayPct = (d, c) => {
+    let a = 0, b = 0;
+    for (let p = 1; p <= 6; p++) {
+      const r = state.attendance[`${d}|${c}|${p}`];
+      if (r) Object.values(r).forEach((v) => {
+        b++;
+        if (v !== "A") a++;
+      });
+    }
+    return b ? a / b * 100 : null;
+  };
+  const byCls = ["7", "9"].map((c) => {
+    const o = { paid: 0, pending: 0, overdue: 0 };
+    studs.filter((s) => s.cls === c && s.batch !== "2027").forEach((s) => o[feeOf(s, D.paid).overall]++);
+    return [c, o];
+  });
+  const appC = {};
+  state.applicants.forEach((a) => appC[a.status] = (appC[a.status] || 0) + 1);
+  const absList = Object.entries(abs).map(([sid, ps]) => ({ s: D.byId[sid], ps: ps.sort() })).filter((x) => x.s);
+  return (
+    <div className="space-y-5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        <Stat icon="users" label={t("total_students")} value={studs.length}>
+          <div className="mt-4 flex gap-2 flex-wrap">
+            <Badge k="blue">{t("cls7")}: {c7}</Badge>
+            <Badge k="blue">{t("cls9")}: {c9}</Badge>
+          </div>
+        </Stat>
+        <Stat icon="calendar" label={t("today_att")} value={todayPct == null ? "—" : todayPct + "%"} sub={todayPct == null ? t("not_marked") : `${pm.size}/12 ${lang === "ml" ? "പീരിയഡുകൾ രേഖപ്പെടുത്തി" : "periods marked"}`}>
+          <div className="mt-4"><Meter pct={todayPct} color="#059669" /></div>
+        </Stat>
+        <Stat icon="wallet" label={t("fee_month")} value={money(col)} sub={`${t("total")} ${money(exp)} · ${f.m(CURM)}`}>
+          <div className="mt-4"><Meter pct={col / exp * 100} /></div>
+        </Stat>
+        <Stat icon="userPlus" label={t("apps")} value={state.applicants.length}>
+          <div className="mt-4 flex gap-1.5 flex-wrap">
+            {["applied", "interview", "admitted", "waiting"].map((k) => (<Badge key={k} k={STC[k]}>{t(STK[k])}: {appC[k] || 0}</Badge>))}
+          </div>
+        </Stat>
+      </div>
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <Card c="p-5 lg:col-span-2">
+          <H>{t("att_trend")}</H>
+          <LineChart labels={days.map((d) => d.slice(8) + "/" + d.slice(5, 7))} max={100} min={60} series={[{ name: t("cls7"), color: "#36429c", values: days.map((d) => dayPct(d, "7")) }, { name: t("cls9"), color: "#0f766e", values: days.map((d) => dayPct(d, "9")) }]} />
+        </Card>
+        <Card c="p-5">
+          <H right={(<Badge k={absList.length ? "red" : "green"}>{absList.length}</Badge>)}>
+            {t("absent_today")}
+          </H>
+          {absList.length ? (
+              <ul className="divide-y divide-slate-100">
+                {absList.map(({ s, ps }) => (
+                    <li key={s.id} className="py-2.5 flex items-center gap-3">
+                      <Avatar name={s.name} photo={s.photo} size={36} />
+                      <div className="min-w-0 flex-1">
+                        <div className="font-semibold text-sm truncate">{tx(s.name)}</div>
+                        <div className="text-xs text-slate-500">{t("cls")} {s.cls} · {t("period")} {ps.join(", ")}</div>
+                      </div>
+                      <WaBtn small phone={s.whatsapp || s.phone} label="WhatsApp" text={absMsg(lang, s, TODAY, ps, f)} />
+                    </li>
+                  ))}
+              </ul>
+            ) : (<Empty />)}
+        </Card>
+      </div>
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <Card c="p-5">
+          <H>{t("fee_by_class")}</H>
+          <div className="space-y-5">
+            {byCls.map(([c, o]) => {
+                const n = o.paid + o.pending + o.overdue;
+                return (
+                  <div key={c}>
+                    <div className="flex justify-between text-sm font-semibold mb-2">
+                      <span>{t("cls" + c)}</span>
+                      <span className="text-slate-500 font-medium">{n} {t("students_n")}</span>
+                    </div>
+                    <div className="flex h-3 rounded-full overflow-hidden bg-slate-100">
+                      <div style={{ width: o.paid / n * 100 + "%" }} className="bg-emerald-500" />
+                      <div style={{ width: o.pending / n * 100 + "%" }} className="bg-rose-400" />
+                      <div style={{ width: o.overdue / n * 100 + "%" }} className="bg-rose-700" />
+                    </div>
+                    <div className="flex gap-1.5 flex-wrap mt-2">
+                      <Badge k="green">{t("paid")} {o.paid}</Badge>
+                      <Badge k="red">{t("pending")} {o.pending}</Badge>
+                      <Badge k="red">{t("overdue")} {o.overdue}</Badge>
+                    </div>
+                  </div>
+                );
+              })}
+          </div>
+          <button onClick={() => go("fees")} className="mt-5 text-sm font-semibold text-navy-600 hover:underline">{t("n_fees")} →</button>
+        </Card>
+        <Card c="p-5 lg:col-span-2">
+          <H right={(
+              <button onClick={() => go("posts")} className="text-sm font-semibold text-navy-600 hover:underline">{t("n_posts")} →</button>
+            )}>
+            {t("recent")}
+          </H>
+          <PostList posts={state.posts.slice(0, 4)} />
+        </Card>
+      </div>
+    </div>
+  );
+}

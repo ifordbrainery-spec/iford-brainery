@@ -1,0 +1,249 @@
+// The only module that knows where data lives.
+//
+//  • LocalService     – demo mode: sample data, saved in this browser (localStorage)
+//  • SupabaseService  – real mode: Postgres tables from supabase/schema.sql
+//
+// Both expose the same interface, so the UI never changes:
+//   load({family})         → full app state (same shape as data/sampleData.js makeSeed())
+//   apply(action)          → persist one reducer action
+//   save(state)            → snapshot save (local only)
+//   nextReceiptNo(state)   → next fee receipt number
+//   subscribe(fn, {family}) → live updates (Supabase Realtime); returns unsubscribe
+//   leaderboard(from, to)  → points totals for all students (Supabase, parents/students)
+import { supabase } from './supabaseClient.js';
+import { makeSeed } from '../data/sampleData.js';
+
+const KEY = 'mhib-proto-v5';
+
+const LocalService = {
+  mode: 'local',
+  async load() {
+    try {
+      const raw = localStorage.getItem(KEY);
+      if (raw) {
+        const o = JSON.parse(raw);
+        if (o && o.v === 5) return o;
+      }
+    } catch (e) { /* storage unavailable */ }
+    return makeSeed();
+  },
+  save(state) {
+    try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* ignore */ }
+  },
+  async apply() {},
+  async nextReceiptNo(state) {
+    return `MH/26-27/${String(state.seq + 1).padStart(4, '0')}`;
+  },
+  subscribe() { return () => {}; },
+};
+
+/* ---------------- Supabase ---------------- */
+
+// PostgREST returns at most 1000 rows per request, so page through big tables.
+async function fetchAll(table) {
+  const size = 1000;
+  const out = [];
+  for (let from = 0; ; from += size) {
+    const { data, error } = await supabase.from(table).select('*').range(from, from + size - 1);
+    if (error) throw error;
+    out.push(...data);
+    if (data.length < size) return out;
+  }
+}
+
+const check = ({ error }) => { if (error) throw error; };
+
+const studentRow = (s) => ({
+  id: s.id, class: s.cls, roll: s.roll, name: s.name, dob: s.dob || null, blood: s.blood,
+  address: s.address, father: s.father, mother: s.mother, phone: s.phone, emergency: s.emergency,
+  photo: s.photo, batch: s.batch || null, history: s.history || [],
+  adm_no: s.adm_no || null, whatsapp: s.whatsapp || null, guardian: s.guardian || null, occupation: s.occupation || null,
+  addr: s.addr || null, prev_school: s.prev_school || null,
+});
+const postRow = (p) => ({
+  id: p.id, type: p.type, class: p.cls, subject: p.sub || null, title: p.title, body: p.body,
+  date: p.date, due: p.due || null,
+});
+const applicantRow = (a) => ({
+  id: a.id, name: a.name, class: a.cls, prev_school: a.prev, dob: a.dob || null, parent: a.parent,
+  phone: a.phone, address: a.address, status: a.status, applied_on: a.date,
+});
+const pointFromRow = (r) => ({ id: r.id, sid: r.student_id, delta: r.delta, cat: r.category, reason: r.reason, date: r.date, by: r.author });
+const notifFromRow = (r) => ({ id: r.id, sid: r.student_id, kind: r.kind, data: r.data, at: r.created_at, key: r.dedupe_key });
+const memberRow = (m) => ({ id: m.id, role: m.role, name: m.name, phone: m.phone, photo: m.photo, msg: m.msg });
+
+// Upload a data: URL picked in the browser to the public "photos" bucket.
+async function uploadPhoto(dataUrl, path) {
+  if (!dataUrl || !dataUrl.startsWith('data:')) return dataUrl;
+  const blob = await (await fetch(dataUrl)).blob();
+  const ext = (blob.type.split('/')[1] || 'jpg').replace('jpeg', 'jpg');
+  const file = `${path}-${Date.now()}.${ext}`;
+  check(await supabase.storage.from('photos').upload(file, blob, { upsert: true, contentType: blob.type }));
+  return supabase.storage.from('photos').getPublicUrl(file).data.publicUrl;
+}
+
+const SupabaseService = {
+  mode: 'supabase',
+
+  // family = parent/student account: also load notifications (staff don't get a bell)
+  // staff = admin/teacher: also load the private table (Aadhaar, medical notes)
+  async load({ family = false, staff = false } = {}) {
+    const [students, attendance, marks, payments, remarks, posts, done, applicants, committee, points, notifs, reads, privRows] = await Promise.all([
+      fetchAll('students'), fetchAll('attendance'), fetchAll('marks'), fetchAll('payments'), fetchAll('remarks'),
+      fetchAll('posts'), fetchAll('homework_done'), fetchAll('applicants'), fetchAll('committee'), fetchAll('points'),
+      family ? fetchAll('notifications') : [], family ? fetchAll('notification_reads') : [],
+      staff ? fetchAll('student_private') : [],
+    ]);
+    const att = {};
+    attendance.forEach((r) => { (att[`${r.date}|${r.class}|${r.period}`] ||= {})[r.student_id] = r.status; });
+    const mk = {};
+    marks.forEach((r) => { ((mk[r.exam_id] ||= {})[r.student_id] ||= {})[r.subject] = Number(r.marks); });
+    const pays = payments.map((r) => ({ no: r.receipt_no, sid: r.student_id, month: r.month, amount: r.amount, date: r.paid_on, mode: r.mode }));
+    const doneMap = {};
+    done.forEach((r) => { doneMap[`${r.student_id}|${r.post_id}`] = 1; });
+    return {
+      v: 3,
+      students: students.map((r) => ({
+        id: r.id, cls: r.class, roll: r.roll, name: r.name, dob: r.dob, blood: r.blood, address: r.address,
+        father: r.father, mother: r.mother, phone: r.phone, emergency: r.emergency || { name: '', phone: '' },
+        photo: r.photo, batch: r.batch, history: r.history || [],
+        adm_no: r.adm_no, whatsapp: r.whatsapp, guardian: r.guardian, occupation: r.occupation, addr: r.addr,
+        prev_school: r.prev_school, aadhaar_last4: r.aadhaar_last4,
+      })),
+      attendance: att,
+      marks: mk,
+      payments: pays,
+      seq: new Set(pays.map((p) => p.no)).size,
+      remarks: remarks.map((r) => ({ id: r.id, sid: r.student_id, by: r.author, date: r.date, text: r.text })),
+      posts: posts
+        .map((r) => ({ id: r.id, type: r.type, cls: r.class, sub: r.subject, title: r.title, body: r.body, date: r.date, due: r.due }))
+        .sort((a, b) => b.date.localeCompare(a.date)),
+      applicants: applicants
+        .map((r) => ({ id: r.id, name: r.name, cls: r.class, prev: r.prev_school, dob: r.dob, parent: r.parent, phone: r.phone, address: r.address, status: r.status, date: r.applied_on, enrolled: r.enrolled_student_id }))
+        .sort((a, b) => b.date.localeCompare(a.date)),
+      committee: committee.map((r) => ({ id: r.id, role: r.role, name: r.name, phone: r.phone, photo: r.photo, msg: r.msg })),
+      done: doneMap,
+      points: points.map(pointFromRow).sort((a, b) => b.date.localeCompare(a.date)),
+      notifications: notifs.map(notifFromRow).sort((a, b) => b.at.localeCompare(a.at)),
+      notifRead: Object.fromEntries(reads.map((r) => [r.notification_id, 1])),
+      private: Object.fromEntries(privRows.map((r) => [r.student_id, { aadhaar: r.aadhaar || '', medical: r.medical_notes || '' }])),
+    };
+  },
+
+  save() {},
+
+  async leaderboard(from, to) {
+    const { data, error } = await supabase.rpc('points_leaderboard', { p_from: from, p_to: to });
+    if (error) throw error;
+    return data.map((r) => ({ s: { id: r.student_id, cls: r.class, roll: r.roll, name: r.name, photo: r.photo }, total: r.total, plus: r.plus, minus: r.minus }));
+  },
+
+  // Supabase Realtime: points changed by any teacher, and (for families) new notifications.
+  subscribe(onAction, { family = false } = {}) {
+    const ch = supabase.channel('live-' + Math.random().toString(36).slice(2));
+    ch.on('postgres_changes', { event: '*', schema: 'public', table: 'points' }, (e) => {
+      if (e.eventType === 'DELETE') onAction({ type: 'POINT_DEL', id: e.old.id });
+      else onAction({ type: 'POINT_UPSERT', p: pointFromRow(e.new) });
+    });
+    if (family) {
+      ch.on('postgres_changes', { event: '*', schema: 'public', table: 'notifications' }, (e) => {
+        if (e.eventType === 'DELETE') onAction({ type: 'NOTIF_DEL', id: e.old.id });
+        else onAction({ type: 'NOTIF_UPSERT', n: notifFromRow(e.new) });
+      });
+    }
+    ch.subscribe();
+    return () => { supabase.removeChannel(ch); };
+  },
+
+  async nextReceiptNo() {
+    const { data, error } = await supabase.rpc('next_receipt_no');
+    if (error) throw error;
+    return data;
+  },
+
+  // Writes run one after another, so fast edits (e.g. typing "4" then "41") land in order.
+  apply(a) {
+    const run = writeQueue.then(() => writeAction(a));
+    writeQueue = run.catch(() => {});
+    return run;
+  },
+};
+
+let writeQueue = Promise.resolve();
+
+// Write one reducer action to the database. Throwing makes the app reload from the server.
+async function writeAction(a) {
+  const db = supabase;
+  switch (a.type) {
+    case 'ATT': {
+      const [date, cls, period] = a.key.split('|');
+      const k = { date, class: cls, period: +period, student_id: a.sid };
+      if (a.val == null) return check(await db.from('attendance').delete().match(k));
+      return check(await db.from('attendance').upsert({ ...k, status: a.val }));
+    }
+    case 'ATT_ALL': {
+      if (!a.sids.length) return;
+      const [date, cls, period] = a.key.split('|');
+      return check(await db.from('attendance').upsert(a.sids.map((sid) => ({ date, class: cls, period: +period, student_id: sid, status: a.val }))));
+    }
+    case 'MARK': {
+      const k = { exam_id: a.exam, student_id: a.sid, subject: a.sub };
+      if (a.val === '' || a.val == null) return check(await db.from('marks').delete().match(k));
+      return check(await db.from('marks').upsert({ ...k, marks: a.val }));
+    }
+    case 'PAY':
+      return check(await db.from('payments').insert(a.months.map((m) => ({
+        receipt_no: a.no, student_id: a.sid, month: m, amount: a.amount, paid_on: a.date, mode: a.mode,
+      }))));
+    case 'POST':
+      return check(await db.from('posts').insert(postRow(a.post)));
+    case 'DEL_POST':
+      return check(await db.from('posts').delete().eq('id', a.id));
+    case 'REMARK':
+      return check(await db.from('remarks').insert({ id: a.r.id, student_id: a.r.sid, author: a.r.by, date: a.r.date, text: a.r.text }));
+    case 'APP':
+      return check(await db.from('applicants').insert(applicantRow(a.app)));
+    case 'APP_ST':
+      return check(await db.from('applicants').update({ status: a.status }).eq('id', a.id));
+    case 'ENROLL':
+      check(await db.from('students').insert(studentRow(a.student)));
+      return check(await db.from('applicants').update({ status: 'admitted', enrolled_student_id: a.student.id }).eq('id', a.id));
+    case 'MEMBER': {
+      const photo = await uploadPhoto(a.m.photo, `committee/${a.m.id}`);
+      return check(await db.from('committee').upsert(memberRow({ ...a.m, photo })));
+    }
+    case 'DEL_MEMBER':
+      return check(await db.from('committee').delete().eq('id', a.id));
+    case 'PHOTO': {
+      const photo = await uploadPhoto(a.data, `students/${a.sid}`);
+      return check(await db.from('students').update({ photo }).eq('id', a.sid));
+    }
+    case 'STUDENT_SAVE': {
+      const photo = await uploadPhoto(a.s.photo, `students/${a.s.id}`);
+      check(await db.from('students').upsert(studentRow({ ...a.s, photo })));
+      if (!a.priv) return undefined;
+      return check(await db.from('student_private').upsert({ student_id: a.s.id, aadhaar: a.priv.aadhaar || null, medical_notes: a.priv.medical || null }));
+    }
+    case 'POINT_ADD':
+      return check(await db.from('points').insert({
+        id: a.p.id, student_id: a.p.sid, delta: a.p.delta, category: a.p.cat, reason: a.p.reason, date: a.p.date, author: a.p.by,
+      }));
+    case 'POINT_DEL':
+      return check(await db.from('points').delete().eq('id', a.id));
+    case 'NOTIF_READ': {
+      const { data: sess } = await db.auth.getSession();
+      const uid = sess.session?.user.id;
+      if (!uid || !a.ids.length) return undefined;
+      return check(await db.from('notification_reads').upsert(a.ids.map((id) => ({ notification_id: id, user_id: uid })), { ignoreDuplicates: true }));
+    }
+    case 'DONE': {
+      const k = { student_id: a.sid, post_id: a.pid };
+      if (a.on) return check(await db.from('homework_done').insert(k));
+      return check(await db.from('homework_done').delete().match(k));
+    }
+    default:
+      return undefined;
+  }
+}
+
+export const DataService = supabase ? SupabaseService : LocalService;

@@ -1,0 +1,124 @@
+// Pure state transitions for every user action. App.jsx passes each action to
+// DataService.apply() as well, so the same change is written to Supabase.
+import { makeSeed } from '../data/sampleData.js';
+import { uid } from '../lib/utils.js';
+import { notifyFor } from './notify.js';
+
+function baseReducer(s, a) {
+  switch (a.type) {
+    case "ATT": {
+      const rec = { ...s.attendance[a.key] || {} };
+      if (a.val == null) delete rec[a.sid];
+      else rec[a.sid] = a.val;
+      return { ...s, attendance: { ...s.attendance, [a.key]: rec } };
+    }
+    case "ATT_ALL": {
+      const rec = { ...s.attendance[a.key] || {} };
+      a.sids.forEach((id) => rec[id] = a.val);
+      return { ...s, attendance: { ...s.attendance, [a.key]: rec } };
+    }
+    case "MARK": {
+      const ex = { ...s.marks[a.exam] || {} };
+      const sm = { ...ex[a.sid] || {} };
+      if (a.val === "" || a.val == null) delete sm[a.sub];
+      else sm[a.sub] = a.val;
+      ex[a.sid] = sm;
+      return { ...s, marks: { ...s.marks, [a.exam]: ex } };
+    }
+    case "PAY":
+      return { ...s, seq: s.seq + 1, payments: [...s.payments, ...a.months.map((m) => ({ no: a.no, sid: a.sid, month: m, amount: a.amount, date: a.date, mode: a.mode }))] };
+    case "POST":
+      return { ...s, posts: [a.post, ...s.posts] };
+    case "DEL_POST":
+      return { ...s, posts: s.posts.filter((p) => p.id !== a.id) };
+    case "REMARK":
+      return { ...s, remarks: [a.r, ...s.remarks] };
+    case "APP":
+      return { ...s, applicants: [a.app, ...s.applicants] };
+    case "APP_ST":
+      return { ...s, applicants: s.applicants.map((x) => x.id === a.id ? { ...x, status: a.status } : x) };
+    case "ENROLL": {
+      const ap = s.applicants.find((x) => x.id === a.id);
+      if (!ap || ap.enrolled || !a.student) return s;
+      return { ...s, students: [...s.students, a.student], applicants: s.applicants.map((x) => x.id === a.id ? { ...x, status: "admitted", enrolled: a.student.id } : x) };
+    }
+    case "MEMBER": {
+      const ex = s.committee.some((m) => m.id === a.m.id);
+      return { ...s, committee: ex ? s.committee.map((m) => m.id === a.m.id ? a.m : m) : [...s.committee, a.m] };
+    }
+    case "DEL_MEMBER":
+      return { ...s, committee: s.committee.filter((m) => m.id !== a.id) };
+    case "PHOTO":
+      return { ...s, students: s.students.map((x) => x.id === a.sid ? { ...x, photo: a.data } : x) };
+    case "DONE": {
+      const k = a.sid + "|" + a.pid;
+      const done = { ...s.done };
+      if (done[k]) delete done[k];
+      else done[k] = 1;
+      return { ...s, done };
+    }
+    case "RESET":
+      return { ...makeSeed(), notifyLocally: s.notifyLocally };
+    case "LOAD":
+      return a.state;
+    default:
+      return s;
+  }
+}
+
+export function prepareAction(s, a) {
+  if (a.type === "ENROLL") {
+    const ap = s.applicants.find((x) => x.id === a.id);
+    if (!ap || ap.enrolled) return a;
+    const roll = Math.max(0, ...s.students.filter((x) => x.cls === ap.cls).map((x) => x.roll)) + 1;
+    const nm = typeof ap.name === "object" ? ap.name : { en: ap.name, ml: ap.name };
+    const student = { id: "s" + uid(), cls: ap.cls, roll, name: nm, dob: ap.dob, blood: "—", address: ap.address, father: ap.parent, mother: "—", phone: ap.phone, emergency: { name: ap.parent, phone: ap.phone }, photo: null, batch: "2027", history: [{ year: "2026", cls: "—", note: { en: "Previous school: " + ap.prev, ml: "മുൻ സ്കൂൾ: " + ap.prev } }] };
+    return { ...a, student };
+  }
+  if (a.type === "DONE") return { ...a, on: !s.done[a.sid + "|" + a.pid] };
+  return a;
+}
+
+// Points, notifications and realtime updates; then (demo mode only) the parent notification
+// that the database would create for the same action.
+export function reducer(s, a) {
+  let n;
+  switch (a.type) {
+    case 'POINT_ADD':
+    case 'POINT_UPSERT':
+      n = { ...s, points: [a.p, ...s.points.filter((x) => x.id !== a.p.id)].sort((x, y) => y.date.localeCompare(x.date)) };
+      break;
+    case 'POINT_DEL':
+      n = { ...s, points: s.points.filter((x) => x.id !== a.id) };
+      break;
+    case 'NOTIF_READ': {
+      const read = { ...s.notifRead };
+      a.ids.forEach((id) => { read[id] = 1; });
+      n = { ...s, notifRead: read };
+      break;
+    }
+    case 'NOTIF_UPSERT': { // from Supabase Realtime: new/changed notification is unread again
+      const read = { ...s.notifRead };
+      delete read[a.n.id];
+      n = { ...s, notifications: [a.n, ...s.notifications.filter((x) => x.id !== a.n.id)], notifRead: read };
+      break;
+    }
+    case 'STUDENT_SAVE': { // add or edit a student; private = {aadhaar, medical} (staff only)
+      const st = { ...a.s };
+      if (a.priv) st.aadhaar_last4 = a.priv.aadhaar ? a.priv.aadhaar.slice(-4) : null;
+      const exists = s.students.some((x) => x.id === st.id);
+      n = {
+        ...s,
+        students: exists ? s.students.map((x) => (x.id === st.id ? st : x)) : [...s.students, st],
+        private: a.priv ? { ...(s.private || {}), [st.id]: a.priv } : s.private,
+      };
+      break;
+    }
+    case 'NOTIF_DEL':
+      n = { ...s, notifications: s.notifications.filter((x) => x.id !== a.id) };
+      break;
+    default:
+      n = baseReducer(s, a);
+  }
+  return n !== s && s.notifyLocally ? notifyFor(s, n, a) : n;
+}

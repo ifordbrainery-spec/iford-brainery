@@ -1,0 +1,253 @@
+import { useState } from 'react';
+import { Icon } from '../../components/Icon.jsx';
+import { Remarks } from '../../components/Remarks.jsx';
+import { PointsHistory, PointsPanel } from '../../components/points.jsx';
+import { CollectModal, FeeMonths, ReceiptList, ReceiptModal } from '../../components/fees.jsx';
+import { Avatar, Badge, Btn, Card, Empty, Modal, SBadge, Seg, WaBtn } from '../../components/ui.jsx';
+import { useApp, useFmt } from '../../context.js';
+import { SUBJ } from '../../data/constants.js';
+import { feeMsg } from '../../lib/messages.js';
+import { TODAY, uid } from '../../lib/utils.js';
+import { dayStat, examRows, examsWith, feeOf } from '../../store/selectors.js';
+import { StudentForm } from '../../components/StudentForm.jsx';
+import { addrText, maskAadhaar, waNumber } from '../../lib/students.js';
+
+export function Students() {
+  const { state, D, t, tx, canEdit } = useApp();
+  const [adding, setAdding] = useState(false);
+  const [cls, setCls] = useState("all");
+  const [q, setQ] = useState("");
+  const [open, setOpen] = useState(null);
+  const list = state.students.filter((s) => (cls === "all" || s.cls === cls) && (!q || ((s.name.en || s.name) + ' ' + (s.adm_no || '')).toLowerCase().includes(q.toLowerCase()) || (s.name.ml || "").includes(q) || String(s.roll) === q.trim())).sort((a, b) => a.cls.localeCompare(b.cls) || a.roll - b.roll);
+  return (
+    <div className="space-y-4">
+      <Card c="p-3 sm:p-4 flex flex-col sm:flex-row gap-3 sm:items-center">
+        <Seg val={cls} on={setCls} opts={[["all", t("all") + ` (${state.students.length})`], ["7", t("cls7")], ["9", t("cls9")]]} />
+        <div className="relative flex-1">
+          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"><Icon n="search" /></span>
+          <input className="fld pl-10" placeholder={t("search")} value={q} onChange={(e) => setQ(e.target.value)} />
+        </div>
+        {canEdit && <Btn on={() => setAdding(true)}><Icon n="plus" s={16} />{t("add_student")}</Btn>}
+      </Card>
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-3">
+        {list.map((s) => {
+            const a = D.attPct(s.id);
+            const fe = feeOf(s, D.paid);
+            return (
+              <button key={s.id} onClick={() => setOpen(s.id)} className="text-left bg-white rounded-2xl border border-slate-200/80 p-4 flex gap-3 items-center hover:border-navy-300 hover:shadow-md transition">
+                <Avatar name={s.name} photo={s.photo} size={48} />
+                <div className="min-w-0 flex-1">
+                  <div className="font-bold text-navy-900 truncate">{tx(s.name)}</div>
+                  <div className="text-xs text-slate-500 mt-0.5">{t("cls")} {s.cls} · {t("roll")} {s.roll}{s.batch ? " · " + t("batch27") : ""}</div>
+                  <div className="flex gap-1.5 mt-2 flex-wrap">
+                    <Badge k={a == null ? "gray" : a >= 90 ? "green" : a >= 75 ? "yellow" : "red"}>
+                      {a == null ? "—" : a + "%"}
+                    </Badge>
+                    <SBadge st={fe.overall} />
+                  </div>
+                </div>
+              </button>
+            );
+          })}
+      </div>
+      {!list.length && (<Empty />)}
+      {open && (<StudentProfile sid={open} onClose={() => setOpen(null)} />)}
+      {adding && <StudentForm onClose={() => setAdding(false)} onSaved={(id) => { setAdding(false); setOpen(id); }} />}
+    </div>
+  );
+}
+
+export function StudentProfile({ sid, onClose }) {
+  const { state, D, dispatch, t, tx, lang, toast, canEdit, me } = useApp();
+  const f = useFmt();
+  const s = D.byId[sid];
+  const [tab, setTab] = useState("info");
+  const [editing, setEditing] = useState(false);
+  const [rm, setRm] = useState("");
+  const [pay, setPay] = useState(false);
+  const [rc, setRc] = useState(null);
+  if (!s) return null;
+  const a = D.attStat(s.id);
+  const fe = feeOf(s, D.paid);
+  const exs = examsWith(state, s.id);
+  const onPhoto = (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const r = new FileReader();
+    r.onload = () => dispatch({ type: "PHOTO", sid: s.id, data: r.result });
+    r.readAsDataURL(file);
+  };
+  const priv = (state.private || {})[s.id] || {};
+  // Aadhaar: full number only for admin/teachers; everyone else sees the last 4 digits
+  const aadhaar = canEdit && priv.aadhaar ? priv.aadhaar.replace(/(\d{4})(?=\d)/g, "$1 ") : maskAadhaar(s.aadhaar_last4);
+  const rows = [[t("adm_no"), s.adm_no || "—"], [t("roll"), s.roll], [t("cls"), s.cls], [t("dob"), f.d(s.dob)], [t("blood"), s.blood], [t("aadhaar"), aadhaar], [t("address"), addrText(s, tx) || "—"], [t("prev_school_madrasa"), s.prev_school || "—"]];
+  const g = [[t("father"), tx(s.father) || "—"], [t("mother"), tx(s.mother) || "—"], ...(s.guardian ? [[t("guardian"), tx(s.guardian)]] : []), [t("occupation"), tx(s.occupation) || "—"], [t("parent_phone"), s.phone], [t("wa_no"), waNumber(s)], [t("emergency"), [tx(s.emergency?.name), s.emergency?.phone].filter(Boolean).join(" · ") || "—"]];
+  const DL = ({ rows: rows2 }) => (
+    <dl className="divide-y divide-slate-100">
+      {rows2.map(([k, v]) => (
+          <div key={k} className="py-2.5 grid grid-cols-[8.5em_1fr] gap-3 text-sm">
+            <dt className="text-slate-500">{k}</dt>
+            <dd className="font-medium text-slate-800 break-words">{v}</dd>
+          </div>
+        ))}
+    </dl>
+  );
+  const recent = D.days.slice(-12).reverse();
+  return (
+    <Modal open={true} wide onClose={onClose} title={t("profile")}>
+      <div className="flex items-center gap-4 flex-wrap">
+        <div className="relative">
+          <Avatar name={s.name} photo={s.photo} size={72} />
+          {canEdit && (
+            <label className="absolute -bottom-1 -right-1 w-8 h-8 rounded-full bg-navy-700 text-white grid place-items-center cursor-pointer ring-2 ring-white" title={t("change_photo")}>
+              <Icon n="camera" s={15} />
+              <input type="file" accept="image/*" className="sr-only" onChange={onPhoto} />
+            </label>
+          )}
+        </div>
+        <div className="min-w-0 flex-1">
+          <div className="text-xl font-extrabold text-navy-900">{tx(s.name)}</div>
+          <div className="text-sm text-slate-500">{t("cls")} {s.cls} · {t("roll")} {s.roll}{s.adm_no ? " · " + s.adm_no : ""}</div>
+          <div className="flex gap-1.5 mt-2 flex-wrap">
+            <Badge k="blue">{t("att_pct")} {a.pct == null ? "—" : a.pct + "%"}</Badge>
+            <SBadge st={fe.overall} />
+            {s.batch && (<Badge k="yellow">{t("batch27")}</Badge>)}
+          </div>
+        </div>
+        {canEdit && <Btn kind="ghost" on={() => setEditing(true)}><Icon n="edit" s={16} />{t("edit_student")}</Btn>}
+      </div>
+      <div className="mt-5 mb-4">
+        <Seg val={tab} on={setTab} opts={[["info", t("personal")], ["acad", t("history")], ["att", t("n_att")], ["fee", t("fee_status")], ["rem", t("remarks")], ["pts", t("n_ppoints")]]} />
+      </div>
+      {tab === "info" && (
+          <div className="grid sm:grid-cols-2 gap-5">
+            <div><h4 className="font-bold text-navy-800 mb-1">{t("personal")}</h4><DL rows={rows} /></div>
+            <div>
+              <h4 className="font-bold text-navy-800 mb-1">{t("guardians")}</h4>
+              <DL rows={g} />
+              {canEdit && <div className="mt-3"><WaBtn small phone={waNumber(s)} label="WhatsApp" text={t("greet") + "."} /></div>}
+            </div>
+            {canEdit && priv.medical && (
+              <div className="sm:col-span-2 rounded-xl bg-amber-50 ring-1 ring-amber-200 p-3.5">
+                <div className="flex items-center gap-1.5 text-sm font-bold text-amber-900"><Icon n="alert" s={15} />{t("medical")}</div>
+                <p className="text-sm text-amber-900 mt-1 whitespace-pre-line">{priv.medical}</p>
+              </div>
+            )}
+          </div>
+        )}
+      {tab === "acad" && (
+          <div className="space-y-5">
+            <ol className="relative border-s-2 border-navy-100 ms-2 space-y-3">
+              {s.history.map((h) => (
+                  <li key={h.year} className="ms-4">
+                    <div className="absolute -start-[7px] w-3 h-3 rounded-full bg-navy-500 mt-1.5" />
+                    <div className="text-sm font-semibold">{h.year} · {t("cls")} {h.cls}</div>
+                    <div className="text-sm text-slate-500">{tx(h.note)}</div>
+                  </li>
+                ))}
+            </ol>
+            {exs.length ? (
+                <div className="scroll">
+                  <table className="w-full text-sm min-w-[520px]">
+                    <thead>
+                      <tr className="text-left text-slate-500 border-b">
+                        {[t("exam"), ...SUBJ.map((k) => t("sub_" + k).slice(0, lang === "ml" ? 6 : 4)), "%", t("grade"), t("rank")].map((h) => (<th key={h} className="py-2 pr-2 font-semibold">{h}</th>))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {exs.map((e) => {
+                          const r = examRows(state, e.id, s.cls).find((x) => x.s.id === s.id);
+                          return (
+                            <tr key={e.id} className="border-b border-slate-100">
+                              <td className="py-2 pr-2 font-medium">{tx(e.name)}</td>
+                              {SUBJ.map((k) => (
+                                  <td key={k} className="py-2 pr-2 tabular-nums">
+                                    {r.sm[k]}
+                                    <span className="text-slate-400">/{e.max}</span>
+                                  </td>
+                                ))}
+                              <td className="py-2 pr-2 tabular-nums font-semibold">{Math.round(r.pct)}</td>
+                              <td className="py-2 pr-2">{r.grade}</td>
+                              <td className="py-2 pr-2">{r.rank}</td>
+                            </tr>
+                          );
+                        })}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (<Empty />)}
+          </div>
+        )}
+      {tab === "att" && (
+          <div>
+            <div className="grid grid-cols-3 gap-3 mb-4">
+              {[["P", a.P], ["L", a.L], ["A", a.A]].map(([k, v]) => (
+                  <div key={k} className="rounded-xl bg-slate-50 p-3 text-center">
+                    <div className="text-2xl font-extrabold text-navy-900">{v}</div>
+                    <SBadge st={k} />
+                  </div>
+                ))}
+            </div>
+            <div className="space-y-1.5">
+              {recent.map((d) => {
+                  const st = dayStat(state, s.id, s.cls, d);
+                  return (
+                    <div key={d} className="flex items-center gap-3 text-sm">
+                      <span className="w-28 shrink-0 text-slate-500">
+                        {f.d(d, { weekday: "short", day: "numeric", month: "short" })}
+                      </span>
+                      <div className="flex gap-1">
+                        {st.map((v, i) => (
+                            <span key={i} title={t("period") + " " + (i + 1)} className={"w-7 h-7 rounded-md grid place-items-center text-[11px] font-bold " + (v === "P" ? "bg-emerald-100 text-emerald-700" : v === "A" ? "bg-rose-100 text-rose-700" : v === "L" ? "bg-amber-100 text-amber-800" : "bg-slate-100 text-slate-400")}>
+                              {i + 1}
+                            </span>
+                          ))}
+                      </div>
+                    </div>
+                  );
+                })}
+            </div>
+          </div>
+        )}
+      {tab === "fee" && (
+          <div>
+            <FeeMonths fe={fe} />
+            <div className="flex gap-2 flex-wrap mt-4">
+              {canEdit && fe.dueMonths.length > 0 && (<Btn on={() => setPay(true)}><Icon n="wallet" s={16} />{t("collect")}</Btn>)}
+              {canEdit && fe.dueMonths.length > 0 && (<WaBtn phone={waNumber(s)} label={t("reminder")} text={feeMsg(lang, s, fe, f)} />)}
+            </div>
+            <ReceiptList sid={s.id} onOpen={setRc} />
+          </div>
+        )}
+      {tab === "pts" && (
+        <div className="space-y-4">
+          {canEdit && <PointsPanel s={s} />}
+          <PointsHistory sid={s.id} limit={20} />
+        </div>
+      )}
+      {tab === "rem" && (
+          <div>
+            {canEdit && <div className="flex gap-2 mb-4">
+              <input className="fld" value={rm} onChange={(e) => setRm(e.target.value)} placeholder={t("add_remark")} />
+              <Btn disabled={!rm.trim()} on={() => {
+                  dispatch({ type: "REMARK", r: { id: uid(), sid: s.id, by: me || { en: "Class Teacher", ml: "ക്ലാസ് ടീച്ചർ" }, date: TODAY, text: rm.trim() } });
+                  setRm("");
+                  toast(t("saved"));
+                }}>
+                <Icon n="plus" s={16} />
+              </Btn>
+            </div>}
+            <Remarks sid={s.id} />
+          </div>
+        )}
+      {pay && (
+          <CollectModal s={s} onClose={() => setPay(false)} onDone={(no) => {
+              setPay(false);
+              setRc(no);
+            }} />
+        )}
+      {rc && (<ReceiptModal no={rc} onClose={() => setRc(null)} />)}
+      {editing && <StudentForm student={s} onClose={() => setEditing(false)} onSaved={() => setEditing(false)} />}
+    </Modal>
+  );
+}

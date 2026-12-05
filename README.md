@@ -1,0 +1,214 @@
+# Manarul Huda IFORD Brainery — Institution & Student Management
+
+Web app for **മനാറുൽ ഹുദാ ഐഫോഡ് ബ്രൈനറി**: admin/teacher portal, parent portal, student portal,
+2027 admissions, and the Management & Patron Committee page. Malayalam / English, mobile friendly.
+
+Built with **React 18 + Vite**, **Tailwind CSS 3**, **lucide-react** icons and **Supabase** (Postgres + Auth + Storage).
+
+---
+
+## ചുരുക്കത്തിൽ (Quick start in Malayalam)
+
+1. Node.js 20 അല്ലെങ്കിൽ പുതിയത് ഇൻസ്റ്റാൾ ചെയ്യുക.
+2. ഈ ഫോൾഡറിൽ `npm install`, പിന്നെ `npm run dev`. ബ്രൗസറിൽ കാണിക്കുന്ന ലിങ്ക് തുറക്കുക.
+   - `.env` ഇല്ലെങ്കിൽ ആപ്പ് **ഡെമോ മോഡിൽ** ആയിരിക്കും: സാമ്പിൾ ഡാറ്റ, മുകളിൽ റോൾ സ്വിച്ചർ.
+3. യഥാർത്ഥ ഡാറ്റാബേസ് വേണമെങ്കിൽ താഴെയുള്ള **“Connect Supabase”** ഘട്ടങ്ങൾ ചെയ്യുക.
+   അതിനു ശേഷം ലോഗിൻ സ്ക്രീൻ വരും; ഓരോരുത്തർക്കും അവരുടെ റോൾ അനുസരിച്ചുള്ള പോർട്ടൽ മാത്രം.
+
+---
+
+## Run it
+
+```bash
+npm install
+npm run dev        # http://localhost:5173
+npm run build      # production files in dist/
+```
+
+Without a `.env` file the app runs in **demo mode**: sample data for 57 students, saved only in
+the current browser, with the `Admin/Teacher | Parent | Student` switcher in the header.
+
+## Connect Supabase
+
+1. Create a project at [supabase.com](https://supabase.com).
+2. **SQL Editor → New query** → paste `supabase/schema.sql` → **Run**.
+   This creates the tables, row-level security, the receipt-number function and a public `photos` bucket.
+3. Copy `.env.example` to `.env` and fill in from **Project Settings → API**:
+   ```
+   VITE_SUPABASE_URL=https://xxxx.supabase.co
+   VITE_SUPABASE_ANON_KEY=eyJ...
+   SUPABASE_SERVICE_ROLE_KEY=eyJ...   # only for the seed script; never commit or expose
+   ```
+4. Optional — load the sample data: `npm run seed` (`npm run seed -- --force` replaces existing rows).
+   Skip this and add real students instead when going live.
+5. Create the **first admin** in **Authentication → Users → Add user** (email + password) and give it a role
+   with SQL. Later accounts can be added from the app (step 6); the SQL below also works for any role:
+   ```sql
+   -- office admin (everything, including committee and user roles)
+   insert into profiles (id, role, full_name, email)
+   select id, 'admin', 'Office', email from auth.users where email = 'office@example.com';
+
+   -- teacher (attendance, marks, fees, homework, admissions)
+   insert into profiles (id, role, full_name)
+   select id, 'teacher', 'Rasheed Master' from auth.users where email = 'rasheed@example.com';
+
+   -- parent of one or more children (student ids from the students table)
+   insert into profiles (id, role, student_ids, full_name)
+   select id, 'parent', array['s3'], 'Ashraf' from auth.users where email = 'parent@example.com';
+
+   -- student
+   insert into profiles (id, role, student_ids)
+   select id, 'student', array['s3'] from auth.users where email = 'student@example.com';
+   ```
+6. Deploy the user-management function (lets admins create logins from inside the app):
+   ```bash
+   npx supabase login
+   npx supabase link --project-ref <your-project-ref>
+   npx supabase functions deploy admin-users
+   ```
+   (Or Dashboard → **Edge Functions → Deploy a new function**, name it `admin-users`, paste
+   `supabase/functions/admin-users/index.ts`.) Supabase supplies its keys automatically.
+7. Restart `npm run dev`. The app now shows a sign-in screen; the 2027 admission form is open to
+   everyone from that screen without logging in.
+
+### Users & logins page (admins)
+
+After the first admin exists (step 5), everything else is done in the app under **Users & logins**:
+add a teacher/parent/student with a generated temporary password, link parents to one or more
+children, change roles, reset passwords, remove access. After creating an account the app shows the
+login details with **Copy** and **WhatsApp** buttons. Every user can change their own password with
+the key button in the header.
+
+If you ran `schema.sql` before this page existed, also run `supabase/upgrade-001-users.sql`.
+
+### Points & ranking
+
+- **Teachers** — *Points & ranking → Quick points*: tap a student, then one tap adds
+  Great activity +5 · Homework +5 · Special achievement +10 · Custom +, or
+  Disturbed the class −5 · Discipline issue −10 · Homework not done −3 · Custom −.
+  Type a reason or change the date *before* tapping if needed. The same buttons are in each
+  student's profile (*Points* tab). Wrong entry? Delete it from the history (tap the bin twice).
+- **Ranking is automatic** — computed from the points every time they change:
+  pick a month to see the **Class 7 topper, Class 9 topper and Star of the Month**, or switch to
+  **Overall** for the academic year (June–March, set in `src/data/constants.js`).
+  Ties share a rank; among equal totals, more positive points ranks first.
+- **Parents & students** see their own points history, rank and the leaderboard. In Supabase mode
+  they only get the totals of other children (via `points_leaderboard()`), never their reasons.
+- Point values and labels live in `POINT_CATS` in `src/data/constants.js`.
+
+### Parent notifications
+
+- Created **automatically by database triggers** whenever a teacher adds/removes points, writes a
+  remark, enters or changes marks (one per exam, total included), marks a child absent/late (one per
+  day, listing the periods — it disappears if corrected to present) or collects a fee.
+- The **bell** in the parent/student header shows the unread count; *Mark all read* / tap to read.
+  Text is built in the reader's language (Malayalam/English).
+- **Live**: Supabase Realtime pushes new notifications to an open app instantly (the schema adds
+  `notifications` and `points` to the `supabase_realtime` publication).
+- **Phone/browser alerts**: in the bell menu the parent taps *Turn on alerts*; new notifications then
+  appear as system notifications while the app is open or in a background tab (via `public/sw.js`).
+  Alerts when the app is fully closed need Web Push (VAPID keys + an Edge Function) — not included yet.
+  On iPhone, browser notifications only work after *Share → Add to Home Screen* (iOS 16.4+).
+- **WhatsApp**: each notification has a WhatsApp button; teachers also have one beside every points
+  entry (opens WhatsApp with the parent's number and the message filled in).
+
+Existing database? Run `supabase/upgrade-002-points-notifications.sql` once.
+
+### Committee Member role (read-only)
+
+Give a committee member a login with role **Committee Member** (Users & logins page, or
+`role = 'committee'` in `profiles`). They get an **Institution overview**: students per class,
+today's and monthly attendance with a trend chart, fees collected and outstanding, 2027 admissions,
+academic performance of the latest exam, monthly toppers & leaderboard, notices and the management
+committee — plus read-only Student directory, Fees, Admissions, Points, Notices and Committee pages.
+No add/edit/delete buttons are shown, and the database refuses every write from this role.
+They never see Aadhaar numbers (only the last 4 digits) or medical notes.
+
+### Adding and editing students
+
+Student directory → **Add student**, or open a student → **Edit student** (admin & teachers).
+The form covers admission no., roll no., class, full name (English + Malayalam), photo, date of birth,
+blood group, Aadhaar; father, mother, guardian, occupation, parent's phone, WhatsApp number
+(defaults to the phone), emergency contact; house name, place, post office, district, PIN code,
+previous school/madrasa, and medical info/special notes. It checks for duplicate admission/roll
+numbers, 10-digit phone numbers, 6-digit PIN codes and the Aadhaar check digit.
+
+**Privacy:** Aadhaar and medical notes are stored in a separate table, `student_private`, that only
+admin and teachers can read (enforced by RLS). Everyone else — parents, students, committee members —
+only receives `aadhaar_last4`, filled in automatically by a trigger. WhatsApp messages to parents use
+the WhatsApp number when one is set.
+
+Existing database? Run `supabase/upgrade-003-committee-student-details.sql` once.
+
+### Who can see what (enforced in the database by RLS)
+
+| | Admin | Teacher | Committee | Parent | Student |
+|---|---|---|---|---|---|
+| Students, attendance, marks, fees, remarks | all | all | read | own child | self |
+| Aadhaar & medical notes | edit | edit | last 4 digits only | last 4 digits only | last 4 digits only |
+| Homework & notices | edit | edit | read | read | read + tick done |
+| Points | add/delete | add/delete | read + leaderboard | own child + leaderboard totals | own + leaderboard totals |
+| Notifications | — | — | — | own children | own |
+| 2027 applications | all | all | read | can submit | — |
+| Committee page | edit | read | read | read | read |
+| Users & logins page, roles | edit | — | — | — | — |
+
+## Deploy
+
+Any static host works (Vercel, Netlify, Cloudflare Pages): build command `npm run build`,
+output folder `dist`, and add `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` as environment variables.
+In Supabase → **Authentication → URL Configuration**, add the site's URL.
+
+## Project layout
+
+```
+src/
+  App.jsx                 boot (demo vs Supabase, login, profile) + portal shell & navigation
+  main.jsx, index.css     entry point and global styles
+  services/
+    supabaseClient.js     creates the client from .env
+    dataService.js        ← the only place that reads/writes school data (local or Supabase)
+    usersService.js       logins & roles (profiles table + admin-users Edge Function)
+  store/
+    reducer.js            all state changes (one action type per user action)
+    selectors.js          grades, ranks, fee status, averages, points totals & ranking
+    notify.js             demo-mode copy of the database notification triggers
+  data/
+    constants.js          subjects, periods, fee months & rates, exam calendar
+    sampleData.js         demo data generator (also used by the seed script)
+  lib/                    i18n (Malayalam/English), date & money helpers, WhatsApp texts
+  components/             UI kit, charts, icons, fee receipt, homework list, admission form,
+                          points.jsx (quick buttons, leaderboard), Notifications.jsx (bell),
+                          StudentForm.jsx (add/edit student)
+  pages/
+    admin/                Dashboard, Students, Attendance, Marks, Points, Fees, Posts, Admissions, Users
+    parent/               Overview, Fees & notices
+    student/              Dashboard, Analysis
+    committee/            Institution overview (read-only)
+    shared/MyPoints.jsx   parent/student points & rank
+    shared/               Attendance calendar, Marks & progress card
+    Committee.jsx, Login.jsx
+supabase/schema.sql       database, security rules, receipt numbers, photo bucket
+supabase/functions/admin-users/   Edge Function: create login, reset password, remove login
+scripts/seed.mjs          loads the sample data into Supabase
+```
+
+### How a change flows
+
+`page → dispatch(action) → reducer (screen updates at once) → DataService.apply(action) → Supabase`.
+Writes run in order; if one fails the app shows a message and reloads from the database.
+To add a feature: add an action in `store/reducer.js`, its database write in
+`services/dataService.js`, and a column/table in `supabase/schema.sql`.
+
+## Things to know
+
+- **WhatsApp alerts** open WhatsApp with the message ready to send (`wa.me` link) — someone still
+  taps Send. Fully automatic messages need the WhatsApp Business API (a paid provider such as
+  Meta Cloud API or Twilio) called from a Supabase Edge Function.
+- **Settings** such as fee per month (₹1,500 / ₹1,800), fee months (June–March), exam dates and
+  period times are in `src/data/constants.js`.
+- **Receipt numbers** (`MH/26-27/0001`) come from a database sequence, so two people collecting
+  fees at the same time never get the same number. A month can't be paid twice (unique constraint).
+- **Photos** upload to the Supabase `photos` bucket (public URLs). Keep them small (phone photos are fine).
+- **Marks** save as you type; for a large class consider a "Save" button if you prefer batch saving.
+- In Supabase mode there is no "reset sample data"; use `npm run seed -- --force` instead.

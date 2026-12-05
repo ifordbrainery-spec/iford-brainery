@@ -1,0 +1,65 @@
+// Loads the sample data (57 students, attendance, marks, fees, points, committee…) into Supabase.
+// Parent notifications are created by the database triggers as the rows go in.
+//   npm run seed            → only if the database is empty
+//   npm run seed -- --force → deletes existing rows first
+// Needs VITE_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in .env (service role bypasses RLS).
+import { createClient } from '@supabase/supabase-js';
+import { makeSeed } from '../src/data/sampleData.js';
+
+const url = process.env.VITE_SUPABASE_URL;
+const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+if (!url || !key) {
+  console.error('Set VITE_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in .env');
+  process.exit(1);
+}
+const db = createClient(url, key, { auth: { persistSession: false } });
+const force = process.argv.includes('--force');
+
+async function insert(table, rows) {
+  for (let i = 0; i < rows.length; i += 1000) {
+    const { error } = await db.from(table).insert(rows.slice(i, i + 1000));
+    if (error) throw new Error(`${table}: ${error.message}`);
+  }
+  console.log(`  ${table}: ${rows.length}`);
+}
+
+const { count, error: cErr } = await db.from('students').select('*', { count: 'exact', head: true });
+if (cErr) throw cErr;
+if (count > 0 && !force) {
+  console.log(`Database already has ${count} students. Run with --force to replace everything.`);
+  process.exit(0);
+}
+if (force) {
+  // children first (foreign keys)
+  for (const t of ['student_private', 'notifications', 'points', 'homework_done', 'attendance', 'marks', 'payments', 'remarks', 'applicants', 'posts', 'committee', 'students']) {
+    const { error } = await db.from(t).delete().not('created_at', 'is', null);
+    if (error) throw new Error(`clear ${t}: ${error.message}`);
+  }
+}
+
+const s = makeSeed();
+console.log('Seeding…');
+await insert('students', s.students.map((x) => ({
+  id: x.id, class: x.cls, roll: x.roll, name: x.name, dob: x.dob, blood: x.blood, address: x.address,
+  father: x.father, mother: x.mother, phone: x.phone, emergency: x.emergency, photo: x.photo, batch: x.batch || null, history: x.history,
+  adm_no: x.adm_no, whatsapp: x.whatsapp, guardian: x.guardian, occupation: x.occupation, addr: x.addr, prev_school: x.prev_school,
+})));
+await insert('student_private', Object.entries(s.private || {}).map(([sid, p]) => ({ student_id: sid, aadhaar: p.aadhaar || null, medical_notes: p.medical || null })));
+await insert('committee', s.committee.map((m) => ({ id: m.id, role: m.role, name: m.name, phone: m.phone, photo: m.photo, msg: m.msg })));
+await insert('posts', s.posts.map((p) => ({ id: p.id, type: p.type, class: p.cls, subject: p.sub || null, title: p.title, body: p.body, date: p.date, due: p.due || null })));
+await insert('applicants', s.applicants.map((a) => ({ id: a.id, name: a.name, class: a.cls, prev_school: a.prev, dob: a.dob, parent: a.parent, phone: a.phone, address: a.address, status: a.status, applied_on: a.date })));
+const att = [];
+for (const [k, rec] of Object.entries(s.attendance)) {
+  const [date, cls, period] = k.split('|');
+  for (const [sid, status] of Object.entries(rec)) att.push({ date, class: cls, period: +period, student_id: sid, status });
+}
+await insert('attendance', att);
+const mk = [];
+for (const [exam, bySt] of Object.entries(s.marks)) for (const [sid, o] of Object.entries(bySt)) for (const [subject, marks] of Object.entries(o)) mk.push({ exam_id: exam, student_id: sid, subject, marks });
+await insert('marks', mk);
+await insert('payments', s.payments.map((p) => ({ receipt_no: p.no, student_id: p.sid, month: p.month, amount: p.amount, paid_on: p.date, mode: p.mode })));
+await insert('points', s.points.map((p) => ({ id: p.id, student_id: p.sid, delta: p.delta, category: p.cat, reason: p.reason, date: p.date, author: p.by })));
+await insert('remarks', s.remarks.map((r) => ({ id: r.id, student_id: r.sid, author: r.by, date: r.date, text: r.text })));
+const { error: qErr } = await db.rpc('sync_receipt_seq');
+if (qErr) throw qErr;
+console.log('Done.');

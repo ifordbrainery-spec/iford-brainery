@@ -1,0 +1,190 @@
+// Demo data generator: 57 students (classes 7 & 9), ~40 school days of period-wise attendance,
+// exam marks, fees, remarks, homework/notices, 2027 applicants and committee members.
+// Used by demo mode and by scripts/seed.mjs. Deterministic: same data on every run.
+import { CURM, EXAMS, FEE_MONTHS, FEE_RATE, POINT_CAT, SUBJ } from './constants.js';
+import { attendanceNotif, feeNotif, pointNotif, remarkNotif } from '../store/notify.js';
+import { TODAY, addDays, clamp, ds, pad, parseD, rng, uid } from '../lib/utils.js';
+
+export const GIVEN = [["Muhammed Shamil", "മുഹമ്മദ് ഷാമിൽ"], ["Ahmed Rayan", "അഹമ്മദ് റയാൻ"], ["Fathima Nidha", "ഫാത്തിമ നിദ"], ["Aysha Hiba", "ആയിഷ ഹിബ"], ["Muhammed Adil", "മുഹമ്മദ് ആദിൽ"], ["Hana Fathima", "ഹന ഫാത്തിമ"], ["Mohammed Sinan", "മുഹമ്മദ് സിനാൻ"], ["Rinsha Sherin", "റിൻഷ ഷെറിൻ"], ["Abdul Basith", "അബ്ദുൽ ബാസിത്"], ["Nafeesa Riya", "നഫീസ റിയ"], ["Muhammed Nihal", "മുഹമ്മദ് നിഹാൽ"], ["Shahana Thasni", "ഷഹന തസ്നി"], ["Ameen Ahsan", "അമീൻ അഹ്സൻ"], ["Minha Fathima", "മിൻഹ ഫാത്തിമ"], ["Muhammed Faiz", "മുഹമ്മദ് ഫായിസ്"], ["Safa Mariyam", "സഫ മറിയം"], ["Irfan Ali", "ഇർഫാൻ അലി"], ["Lubna Sherin", "ലുബ്ന ഷെറിൻ"], ["Muhammed Hashim", "മുഹമ്മദ് ഹാഷിം"], ["Nashwa Nasrin", "നശ്‌വ നസ്രിൻ"], ["Afnan Rahman", "അഫ്നാൻ റഹ്മാൻ"], ["Fidha Fathima", "ഫിദ ഫാത്തിമ"], ["Zayan Muhammed", "സയാൻ മുഹമ്മദ്"], ["Amna Shirin", "ആമ്ന ഷിറിൻ"], ["Muhammed Rashid", "മുഹമ്മദ് റാഷിദ്"], ["Hiba Nasreen", "ഹിബ നസ്രീൻ"], ["Anas Ahmed", "അനസ് അഹമ്മദ്"], ["Sana Fathima", "സന ഫാത്തിമ"], ["Yaseen Arafath", "യാസീൻ അറഫാത്ത്"], ["Diya Mehrin", "ദിയ മെഹ്റിൻ"]];
+
+export const INIT = [["K", "കെ"], ["P", "പി"], ["T", "ടി"], ["M", "എം"], ["V", "വി"], ["C", "സി"], ["A", "എ"], ["N", "എൻ"]];
+
+export const FATH = [["Abdul Rahman", "അബ്ദുൽ റഹ്മാൻ"], ["Muhammed Ali", "മുഹമ്മദ് അലി"], ["Abdul Majeed", "അബ്ദുൽ മജീദ്"], ["Ashraf", "അഷ്റഫ്"], ["Shamsudheen", "ഷംസുദ്ദീൻ"], ["Basheer", "ബഷീർ"], ["Hamza", "ഹംസ"], ["Musthafa", "മുസ്തഫ"], ["Abdul Salam", "അബ്ദുൽ സലാം"], ["Usman", "ഉസ്മാൻ"], ["Jaleel", "ജലീൽ"], ["Noushad", "നൗഷാദ്"], ["Siddique", "സിദ്ദീഖ്"], ["Kabeer", "കബീർ"], ["Haris", "ഹാരിസ്"]];
+
+export const MOTH = [["Sajna", "സജ്ന"], ["Ramla", "റംല"], ["Shabna", "ഷബ്ന"], ["Jaseela", "ജസീല"], ["Fousiya", "ഫൗസിയ"], ["Sameera", "സമീറ"], ["Raseena", "റസീന"], ["Haseena", "ഹസീന"], ["Suhara", "സുഹറ"], ["Najma", "നജ്മ"]];
+
+export const PLACE = [["Kottakkal", "കോട്ടക്കൽ"], ["Tirur", "തിരൂർ"], ["Valanchery", "വളാഞ്ചേരി"], ["Edappal", "എടപ്പാൾ"], ["Ponnani", "പൊന്നാനി"], ["Kuttippuram", "കുറ്റിപ്പുറം"], ["Tanur", "താനൂർ"], ["Parappanangadi", "പരപ്പനങ്ങാടി"]];
+
+export const BLOOD = ["O+", "B+", "A+", "AB+", "O+", "B+", "A-", "O-"];
+
+export const REM = [
+  { en: "Very attentive in class; Arabic recitation has improved a lot.", ml: "ക്ലാസിൽ നല്ല ശ്രദ്ധ; അറബി പാരായണം ഏറെ മെച്ചപ്പെട്ടു." },
+  { en: "Needs more practice with Mathematics word problems.", ml: "ഗണിതത്തിലെ പ്രശ്നങ്ങളിൽ കൂടുതൽ പരിശീലനം ആവശ്യമാണ്." },
+  { en: "Submits homework on time. Keep it up!", ml: "ഹോംവർക്കുകൾ കൃത്യസമയത്ത് സമർപ്പിക്കുന്നു. അഭിനന്ദനങ്ങൾ!" },
+  { en: "Often late for the first period — please help with mornings.", ml: "ഒന്നാം പീരിയഡിൽ പലപ്പോഴും വൈകുന്നു — രാവിലെ ശ്രദ്ധിക്കുമല്ലോ." },
+  { en: "Showed good leadership during the science exhibition.", ml: "ശാസ്ത്രമേളയിൽ മികച്ച നേതൃപാടവം കാണിച്ചു." },
+  { en: "Handwriting in Malayalam needs care.", ml: "മലയാളം കയ്യക്ഷരം കൂടുതൽ ശ്രദ്ധിക്കണം." }
+];
+
+export const TEACH = [{ en: "Rasheed Master", ml: "റഷീദ് മാസ്റ്റർ" }, { en: "Sajna Teacher", ml: "സജ്ന ടീച്ചർ" }, { en: "Faisal Master", ml: "ഫൈസൽ മാസ്റ്റർ" }];
+
+export function makeSeed() {
+  const r = rng(20262027);
+  let students = [];
+  for (let i = 0; i < 57; i++) {
+    const cls = i < 28 ? "7" : "9";
+    const g = GIVEN[i * 7 % 30], ini = INIT[i % 8], f = FATH[(i * 5 + 3) % 15], m = MOTH[(i * 3 + 1) % 10], pl = PLACE[i * 3 % 8];
+    const ph = String(98461e5 + i * 7919), ph2 = String(97472e5 + i * 6113);
+    const by = cls === "7" ? 2014 : 2012;
+    students.push({
+      id: "s" + i,
+      cls,
+      name: { en: `${g[0]} ${ini[0]}`, ml: `${g[1]} ${ini[1]}` },
+      dob: `${by - (i % 5 === 0 ? 1 : 0)}-${pad(i * 5 % 12 + 1)}-${pad(i * 11 % 27 + 1)}`,
+      blood: BLOOD[i % 8],
+      address: { en: `House No. ${12 + i * 3}, near Juma Masjid, ${pl[0]}, Malappuram`, ml: `വീട്ടു നമ്പർ ${12 + i * 3}, ജുമാ മസ്ജിദിന് സമീപം, ${pl[1]}, മലപ്പുറം` },
+      father: { en: f[0], ml: f[1] },
+      mother: { en: m[0], ml: m[1] },
+      phone: `+91 ${ph.slice(0, 5)} ${ph.slice(5)}`,
+      emergency: { name: { en: `${m[0]} (mother)`, ml: `${m[1]} (മാതാവ്)` }, phone: `+91 ${ph2.slice(0, 5)} ${ph2.slice(5)}` },
+      photo: null,
+      history: cls === "7" ? [{ year: "2025–26", cls: "6", note: i % 3 ? { en: "Promoted", ml: "ക്ലാസ് കയറ്റം" } : { en: "Promoted with distinction", ml: "ഉന്നത വിജയത്തോടെ ക്ലാസ് കയറ്റം" } }, { year: "2024–25", cls: "5", note: { en: "Joined IFORD Brainery", ml: "ഐഫോഡ് ബ്രൈനറിയിൽ ചേർന്നു" } }] : [{ year: "2025–26", cls: "8", note: i % 4 ? { en: "Promoted", ml: "ക്ലാസ് കയറ്റം" } : { en: "Promoted with distinction", ml: "ഉന്നത വിജയത്തോടെ ക്ലാസ് കയറ്റം" } }, { year: "2024–25", cls: "7", note: { en: "Promoted", ml: "ക്ലാസ് കയറ്റം" } }, { year: "2023–24", cls: "6", note: { en: "Joined IFORD Brainery", ml: "ഐഫോഡ് ബ്രൈനറിയിൽ ചേർന്നു" } }]
+    });
+  }
+  ["7", "9"].forEach((c) => students.filter((s) => s.cls === c).sort((a, b) => a.name.en.localeCompare(b.name.en)).forEach((s, j) => s.roll = j + 1));
+  // admission no., contacts, structured address, previous school, private notes (demo values)
+  const HOUSES = ["Puthenveettil", "Kunnath", "Parambil", "Valiyakath", "Thottathil", "Melethil", "Kizhakkethil", "Padinjarethil", "Cheruvalappil", "Manakkal"];
+  const PIN = { Kottakkal: "676503", Tirur: "676101", Valanchery: "676552", Edappal: "679576", Ponnani: "679577", Kuttippuram: "679571", Tanur: "676302", Parappanangadi: "676303" };
+  const OCC = [{ en: "Business", ml: "ബിസിനസ്" }, { en: "Working in Saudi Arabia", ml: "സൗദി അറേബ്യയിൽ ജോലി" }, { en: "Teacher", ml: "അധ്യാപകൻ" }, { en: "Driver", ml: "ഡ്രൈവർ" }, { en: "Farmer", ml: "കർഷകൻ" }, { en: "Government employee", ml: "സർക്കാർ ജീവനക്കാരൻ" }, { en: "Shop owner", ml: "കടയുടമ" }, { en: "Working in UAE", ml: "യുഎഇയിൽ ജോലി" }];
+  const PREV = ["GUPS Kottakkal", "AMLPS Tirur", "AUPS Valanchery", "GMUPS Tanur", "Darul Uloom Madrasa, Edappal", "MES School Ponnani"];
+  const priv = {};
+  students.forEach((st, i) => {
+    const pl = PLACE[i * 3 % 8];
+    const joined = st.cls === "7" ? 2024 : 2023;
+    st.adm_no = `MH/${joined}/${String(101 + i).padStart(3, "0")}`;
+    st.whatsapp = i % 6 === 2 ? `+91 ${String(9895300000 + i * 4111).slice(0, 5)} ${String(9895300000 + i * 4111).slice(5)}` : st.phone;
+    st.guardian = i % 9 === 4 ? { en: `${FATH[(i + 3) % 15][0]} (uncle)`, ml: `${FATH[(i + 3) % 15][1]} (അമ്മാവൻ)` } : null;
+    st.occupation = OCC[i % OCC.length];
+    st.addr = { house: HOUSES[i % HOUSES.length] + " House", place: pl[0], post: pl[0], district: "Malappuram", pin: PIN[pl[0]] };
+    st.prev_school = PREV[i % PREV.length];
+    st.aadhaar_last4 = null;
+    if (i % 11 === 3) priv[st.id] = { aadhaar: "", medical: ["Mild asthma — keeps an inhaler in the school bag.", "Allergic to peanuts.", "Wears spectacles; sits in the front row.", "Recovering from a fractured wrist — no PE until January."][i % 4] };
+  });
+  const abil = {}, low = {}, bias = {};
+  students.forEach((s, i) => {
+    abil[s.id] = 0.5 + r() * 0.45;
+    low[s.id] = i % 13 === 5;
+    bias[s.id] = {};
+    SUBJ.forEach((k) => bias[s.id][k] = (r() - 0.5) * 0.26);
+  });
+  const attendance = {};
+  const days = [];
+  const d = parseD(TODAY);
+  while (days.length < 40) {
+    if (d.getDay() !== 0) days.unshift(ds(d));
+    d.setDate(d.getDate() - 1);
+  }
+  days.forEach((day) => ["7", "9"].forEach((c) => {
+    const cs = students.filter((s) => s.cls === c);
+    const dayAbs = {};
+    cs.forEach((s) => dayAbs[s.id] = r() < (low[s.id] ? 0.14 : 0.03));
+    for (let p = 1; p <= 6; p++) {
+      if (day === TODAY && p > 3) continue;
+      const rec = {};
+      cs.forEach((s) => {
+        rec[s.id] = dayAbs[s.id] ? "A" : p === 1 && r() < (low[s.id] ? 0.15 : 0.04) ? "L" : r() < 0.012 ? "A" : "P";
+      });
+      attendance[`${day}|${c}|${p}`] = rec;
+    }
+  }));
+  const marks = {};
+  EXAMS.filter((e) => e.date <= TODAY).forEach((e) => {
+    marks[e.id] = {};
+    students.forEach((s) => {
+      const o = {};
+      SUBJ.forEach((k) => o[k] = Math.round(e.max * clamp(abil[s.id] + bias[s.id][k] + (r() - 0.5) * 0.14, 0.22, 1)));
+      marks[e.id][s.id] = o;
+    });
+  });
+  const payments = [];
+  let seq = 0;
+  const ci = FEE_MONTHS.indexOf(CURM);
+  students.forEach((s) => {
+    const x = r();
+    const upto = x < 0.58 ? ci : x < 0.84 ? ci - 1 : ci - 2 - Math.floor(r() * 2);
+    let i = 0;
+    while (i <= upto) {
+      const len = Math.min(i === 0 ? 2 : 1 + Math.floor(r() * 3), upto - i + 1);
+      seq++;
+      const ms = FEE_MONTHS.slice(i, i + len);
+      const mode = ["cash", "upi", "bank"][seq % 3];
+      ms.forEach((m) => payments.push({ no: `MH/26-27/${String(seq).padStart(4, "0")}`, sid: s.id, month: m, amount: FEE_RATE[s.cls], date: ms[0] + "-0" + (1 + seq % 4), mode }));
+      i += len;
+    }
+  });
+  const remarks = [];
+  students.forEach((s, i) => {
+    const n = 1 + i % 2;
+    for (let k = 0; k < n; k++) {
+      const ri = (i * 3 + k * 2) % REM.length;
+      remarks.push({ id: uid(), sid: s.id, by: TEACH[(i + k) % 3], date: addDays(TODAY, -(3 + (i * 7 + k * 11) % 40)), text: REM[low[s.id] && k === 0 ? 3 : ri] });
+    }
+  });
+  const posts = [
+    { id: uid(), type: "notice", cls: "all", title: { en: "Second Term exams begin 14 December", ml: "രണ്ടാം പാദവാർഷിക പരീക്ഷ ഡിസംബർ 14-ന് ആരംഭിക്കും" }, body: { en: "The exam timetable is on the notice board. Exams end on 22 December.", ml: "പരീക്ഷാ ടൈംടേബിൾ നോട്ടീസ് ബോർഡിൽ ഉണ്ട്. ഡിസംബർ 22-ന് പരീക്ഷ അവസാനിക്കും." }, date: addDays(TODAY, -1) },
+    { id: uid(), type: "homework", cls: "7", sub: "mat", title: { en: "Exercise 4.2 — fractions (Q1–10)", ml: "അഭ്യാസം 4.2 — ഭിന്നസംഖ്യകൾ (ചോ. 1–10)" }, body: { en: "Show all working in the notebook.", ml: "എല്ലാ ഘട്ടങ്ങളും നോട്ട്ബുക്കിൽ എഴുതുക." }, date: TODAY, due: addDays(TODAY, 2) },
+    { id: uid(), type: "homework", cls: "9", sub: "sci", title: { en: "Write a note on Newton’s laws of motion", ml: "ന്യൂട്ടന്റെ ചലന നിയമങ്ങളെക്കുറിച്ച് കുറിപ്പ് എഴുതുക" }, body: { en: "One page, with an everyday example for each law.", ml: "ഒരു പേജ്; ഓരോ നിയമത്തിനും ഒരു ദൈനംദിന ഉദാഹരണം." }, date: TODAY, due: addDays(TODAY, 3) },
+    { id: uid(), type: "homework", cls: "7", sub: "ara", title: { en: "Memorise the vocabulary of lesson 6", ml: "പാഠം 6-ലെ പദങ്ങൾ മനഃപാഠമാക്കുക" }, body: { en: "Oral test on Tuesday.", ml: "ചൊവ്വാഴ്ച വാചിക പരീക്ഷ." }, date: addDays(TODAY, -1), due: addDays(TODAY, 3) },
+    { id: uid(), type: "homework", cls: "9", sub: "eng", title: { en: "Essay: The book I love (200 words)", ml: "ഉപന്യാസം: എനിക്കിഷ്ടപ്പെട്ട പുസ്തകം (200 വാക്കുകൾ)" }, body: { en: "", ml: "" }, date: addDays(TODAY, -2), due: addDays(TODAY, 1) },
+    { id: uid(), type: "material", cls: "9", sub: "mat", title: { en: "Quadratic equations — revision sheet", ml: "ദ്വിമാന സമവാക്യങ്ങൾ — റിവിഷൻ ഷീറ്റ്" }, body: { en: "Collect the printed sheet from the office.", ml: "പ്രിന്റ് ചെയ്ത ഷീറ്റ് ഓഫീസിൽ നിന്ന് വാങ്ങുക." }, date: addDays(TODAY, -2) },
+    { id: uid(), type: "notice", cls: "all", title: { en: "Parent–teacher meeting, Saturday 12 December, 10 am", ml: "രക്ഷാകർതൃ–അധ്യാപക യോഗം ഡിസംബർ 12 ശനി, രാവിലെ 10" }, body: { en: "All parents are requested to attend.", ml: "എല്ലാ രക്ഷിതാക്കളും പങ്കെടുക്കണമെന്ന് അഭ്യർത്ഥിക്കുന്നു." }, date: addDays(TODAY, -3) },
+    { id: uid(), type: "notice", cls: "all", title: { en: "Admissions for the 2027 academic year are open", ml: "2027 അധ്യയന വർഷത്തെ അഡ്മിഷൻ ആരംഭിച്ചു" }, body: { en: "Apply through the app or at the office.", ml: "ആപ്പ് വഴിയോ ഓഫീസിൽ നേരിട്ടോ അപേക്ഷിക്കാം." }, date: addDays(TODAY, -8) }
+  ];
+  const AP = [["Muhammed Hamdan", "മുഹമ്മദ് ഹംദാൻ", "7", "GUPS Kottakkal", "applied"], ["Fathima Rida", "ഫാത്തിമ റിദ", "7", "AMLPS Tirur", "interview"], ["Abdulla Ziyad", "അബ്ദുല്ല സിയാദ്", "9", "GHSS Edappal", "admitted"], ["Nihla Sherin", "നിഹ്‌ല ഷെറിൻ", "7", "AUPS Valanchery", "waiting"], ["Muhammed Shahid", "മുഹമ്മദ് ഷാഹിദ്", "9", "MES School Ponnani", "interview"], ["Aysha Nourin", "ആയിഷ നൗറിൻ", "7", "GMUPS Tanur", "applied"], ["Rayyan Ali", "റയ്യാൻ അലി", "7", "AUPS Kuttippuram", "applied"], ["Hadi Rahman", "ഹാദി റഹ്മാൻ", "9", "PPMHSS Kottakkal", "waiting"], ["Swaliha Fathima", "സ്വാലിഹ ഫാത്തിമ", "9", "GHSS Tirur", "applied"], ["Muhammed Afrin", "മുഹമ്മദ് അഫ്രിൻ", "7", "AMUPS Parappanangadi", "interview"], ["Ihsan Ahmed", "ഇഹ്‌സാൻ അഹമ്മദ്", "7", "GUPS Edappal", "applied"], ["Nadha Mariyam", "നദ മറിയം", "9", "IUHSS Valanchery", "applied"]];
+  const applicants = AP.map((a, i) => ({ id: "a" + i, name: { en: a[0], ml: a[1] }, cls: a[2], prev: a[3], status: a[4], dob: `${a[2] === "7" ? 2015 : 2013}-${pad(i % 12 + 1)}-${pad(i * 2 + 3)}`, parent: FATH[i * 4 % 15][0], phone: `+91 ${90480 + i} ${String(31200 + i * 137).padStart(5, "0")}`, address: PLACE[i % 8][0] + ", Malappuram", date: addDays(TODAY, -(2 + i * 3)), enrolled: null }));
+  const M = (role, en, ml, phone, msg) => ({ id: uid(), role, name: { en, ml }, phone, photo: null, msg: msg || null });
+  const committee = [
+    M("chief", "K. P. Abdul Hameed Haji", "കെ. പി. അബ്ദുൽ ഹമീദ് ഹാജി", "+91 94470 10001", { en: "Knowledge with good character is the light we hope every child carries out of these doors.", ml: "സ്വഭാവ മഹിമയോടു കൂടിയ അറിവാണ് ഓരോ കുട്ടിയും ഈ വാതിലുകളിലൂടെ കൊണ്ടുപോകേണ്ട വെളിച്ചം." }),
+    M("patron", "Dr. M. A. Rasheed", "ഡോ. എം. എ. റഷീദ്", "+91 94470 10002"),
+    M("patron", "V. K. Moideen Kutty", "വി. കെ. മൊയ്തീൻ കുട്ടി", "+91 94470 10003"),
+    M("advisor", "Prof. N. Abdul Latheef", "പ്രൊഫ. എൻ. അബ്ദുൽ ലത്തീഫ്", "+91 94470 10004"),
+    M("advisor", "Adv. P. Shareef", "അഡ്വ. പി. ഷരീഫ്", "+91 94470 10005"),
+    M("advisor", "T. Zainaba", "ടി. സൈനബ", "+91 94470 10006"),
+    M("president", "A. K. Muhammed Musthafa", "എ. കെ. മുഹമ്മദ് മുസ്തഫ", "+91 94470 20001", { en: "Our doors are open to every family that seeks a balanced education.", ml: "സന്തുലിതമായ വിദ്യാഭ്യാസം ആഗ്രഹിക്കുന്ന എല്ലാ കുടുംബങ്ങൾക്കും ഞങ്ങളുടെ വാതിലുകൾ തുറന്നിരിക്കുന്നു." }),
+    M("secretary", "K. Noushad", "കെ. നൗഷാദ്", "+91 94470 20002"),
+    M("treasurer", "P. M. Basheer", "പി. എം. ബഷീർ", "+91 94470 20003"),
+    M("principal", "Abdul Jaleel Hudawi", "അബ്ദുൽ ജലീൽ ഹുദവി", "+91 94470 20004", { en: "Every child learns differently; our teachers walk beside each one.", ml: "ഓരോ കുട്ടിയും വ്യത്യസ്തമായാണ് പഠിക്കുന്നത്; ഓരോരുത്തരുടെയും കൂടെ ഞങ്ങളുടെ അധ്യാപകരുണ്ട്." }),
+    M("director", "Dr. Fasal Rahman", "ഡോ. ഫസൽ റഹ്മാൻ", "+91 94470 20005"),
+    M("exec", "M. Haris", "എം. ഹാരിസ്", "+91 94470 20006"),
+    M("exec", "K. T. Siddique", "കെ. ടി. സിദ്ദീഖ്", "+91 94470 20007"),
+    M("exec", "Shameera Nasrin", "ഷമീറ നസ്രിൻ", "+91 94470 20008")
+  ];
+  // points: a few entries per student over the last ~9 weeks, mostly positive
+  const points = [];
+  const PLUS = ['activity', 'homework', 'achieve'];
+  const MINUS = ['disturb', 'discipline', 'no_hw'];
+  students.forEach((st, i) => {
+    const n = 5 + Math.floor(r() * 9);
+    for (let k = 0; k < n; k++) {
+      const neg = r() < (low[st.id] ? 0.45 : 0.18);
+      const cat = neg ? MINUS[Math.floor(r() * 3)] : (r() < 0.12 ? 'achieve' : PLUS[Math.floor(r() * 2)]);
+      const date = addDays(TODAY, -Math.floor(r() * 62));
+      if (parseD(date).getDay() === 0) continue;
+      points.push({ id: 'p' + i + '_' + k, sid: st.id, delta: POINT_CAT[cat].d, cat, reason: null, date, by: TEACH[(i + k) % 3] });
+    }
+  });
+  points.sort((a, b) => b.date.localeCompare(a.date));
+
+  let seed = { v: 5, seed: TODAY, students, attendance, marks, payments, seq, remarks, posts, applicants, committee, done: {}, points, notifications: [], notifRead: {}, private: priv };
+  // recent events → parent notifications (as the database triggers would have created them)
+  const at = (d) => d + 'T10:00:00';
+  const since = addDays(TODAY, -12);
+  payments.filter((p) => p.date >= since).forEach((p) => { seed = feeNotif(seed, p.no, p.sid, at(p.date)); });
+  ['7', '9'].forEach((c) => { for (let d = since; d <= TODAY; d = addDays(d, 1)) students.filter((x) => x.cls === c).forEach((x) => { seed = attendanceNotif(seed, x.id, c, d, at(d)); }); });
+  remarks.filter((x) => x.date >= since).forEach((x) => { seed = remarkNotif(seed, x, at(x.date)); });
+  points.filter((x) => x.date >= since).forEach((x) => { seed = pointNotif(seed, x, at(x.date)); });
+  seed.notifications.sort((a, b) => b.at.localeCompare(a.at));
+  const readBefore = addDays(TODAY, -4);
+  seed.notifications.forEach((n) => { if (n.at < readBefore) seed.notifRead[n.id] = 1; });
+  return seed;
+}
