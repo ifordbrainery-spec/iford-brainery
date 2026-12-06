@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { setSchool } from '../lib/school.js';
 import { ApplyForm } from '../components/ApplyForm.jsx';
 import { Icon } from '../components/Icon.jsx';
 import { Btn, Card, Field, LangToggle, Logo } from '../components/ui.jsx';
@@ -18,6 +19,9 @@ export function Login({ lang, setLang }) {
   const [err, setErr] = useState('');
   const [apply, setApply] = useState(false);
   const [msg, setMsg] = useState('');
+  const [ready, setReady] = useState(false);
+  // classes + admission year for the public admission form
+  useEffect(() => { DataService.loadPublic().then((d) => { setSchool(d); setReady(true); }).catch(() => setReady(true)); }, []);
 
   const submit = async (e) => {
     e.preventDefault();
@@ -55,7 +59,7 @@ export function Login({ lang, setLang }) {
           <Icon n="userPlus" s={18} />{t('n_apply')}
         </button>
       </div>
-      {apply && (
+      {apply && ready && (
         <div className="max-w-3xl mx-auto mt-6">
           <Ctx.Provider value={publicCtx}>
             <Card c="p-5 sm:p-6"><h2 className="font-bold text-navy-900 mb-4">{t('app_form_t')}</h2><ApplyForm /></Card>

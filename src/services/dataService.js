@@ -13,7 +13,7 @@
 import { supabase } from './supabaseClient.js';
 import { makeSeed } from '../data/sampleData.js';
 
-const KEY = 'mhib-proto-v5';
+const KEY = 'mhib-proto-v6';
 
 const LocalService = {
   mode: 'local',
@@ -22,7 +22,7 @@ const LocalService = {
       const raw = localStorage.getItem(KEY);
       if (raw) {
         const o = JSON.parse(raw);
-        if (o && o.v === 5) return o;
+        if (o && o.v === 6) return o;
       }
     } catch (e) { /* storage unavailable */ }
     return makeSeed();
@@ -35,6 +35,7 @@ const LocalService = {
     return `MH/26-27/${String(state.seq + 1).padStart(4, '0')}`;
   },
   subscribe() { return () => {}; },
+  async loadPublic() { return this.load(); },
 };
 
 /* ---------------- Supabase ---------------- */
@@ -66,10 +67,12 @@ const postRow = (p) => ({
 });
 const applicantRow = (a) => ({
   id: a.id, name: a.name, class: a.cls, prev_school: a.prev, dob: a.dob || null, parent: a.parent,
-  phone: a.phone, address: a.address, status: a.status, applied_on: a.date,
+  phone: a.phone, address: a.address, status: a.status, applied_on: a.date, year: a.year || null,
 });
-const pointFromRow = (r) => ({ id: r.id, sid: r.student_id, delta: r.delta, cat: r.category, reason: r.reason, date: r.date, by: r.author });
+const pointFromRow = (r) => ({ id: r.id, sid: r.student_id, delta: r.delta, cat: r.category, title: r.title, reason: r.reason, date: r.date, by: r.author });
 const notifFromRow = (r) => ({ id: r.id, sid: r.student_id, kind: r.kind, data: r.data, at: r.created_at, key: r.dedupe_key });
+const pcatFromRow = (r) => ({ id: r.id, title: r.title, group: r.group_name, points: r.default_points, sort: r.sort });
+const pcatRow = (c) => ({ id: c.id, title: c.title, group_name: c.group || null, default_points: c.points, sort: c.sort ?? null });
 const memberRow = (m) => ({ id: m.id, role: m.role, name: m.name, phone: m.phone, photo: m.photo, msg: m.msg });
 
 // Upload a data: URL picked in the browser to the public "photos" bucket.
@@ -88,17 +91,18 @@ const SupabaseService = {
   // family = parent/student account: also load notifications (staff don't get a bell)
   // staff = admin/teacher: also load the private table (Aadhaar, medical notes)
   async load({ family = false, staff = false } = {}) {
-    const [students, attendance, marks, payments, remarks, posts, done, applicants, committee, points, notifs, reads, privRows] = await Promise.all([
+    const [students, attendance, marks, payments, remarks, posts, done, applicants, committee, points, notifs, reads, privRows, classes, settingRows, pcats] = await Promise.all([
       fetchAll('students'), fetchAll('attendance'), fetchAll('marks'), fetchAll('payments'), fetchAll('remarks'),
       fetchAll('posts'), fetchAll('homework_done'), fetchAll('applicants'), fetchAll('committee'), fetchAll('points'),
       family ? fetchAll('notifications') : [], family ? fetchAll('notification_reads') : [],
       staff ? fetchAll('student_private') : [],
+      fetchAll('classes'), fetchAll('app_settings'), fetchAll('point_categories'),
     ]);
     const att = {};
     attendance.forEach((r) => { (att[`${r.date}|${r.class}|${r.period}`] ||= {})[r.student_id] = r.status; });
     const mk = {};
     marks.forEach((r) => { ((mk[r.exam_id] ||= {})[r.student_id] ||= {})[r.subject] = Number(r.marks); });
-    const pays = payments.map((r) => ({ no: r.receipt_no, sid: r.student_id, month: r.month, amount: r.amount, date: r.paid_on, mode: r.mode }));
+    const pays = payments.map((r) => ({ no: r.receipt_no, sid: r.student_id, cat: r.category || 'tuition', month: r.month, amount: r.amount, date: r.paid_on, mode: r.mode }));
     const doneMap = {};
     done.forEach((r) => { doneMap[`${r.student_id}|${r.post_id}`] = 1; });
     return {
@@ -119,18 +123,31 @@ const SupabaseService = {
         .map((r) => ({ id: r.id, type: r.type, cls: r.class, sub: r.subject, title: r.title, body: r.body, date: r.date, due: r.due }))
         .sort((a, b) => b.date.localeCompare(a.date)),
       applicants: applicants
-        .map((r) => ({ id: r.id, name: r.name, cls: r.class, prev: r.prev_school, dob: r.dob, parent: r.parent, phone: r.phone, address: r.address, status: r.status, date: r.applied_on, enrolled: r.enrolled_student_id }))
+        .map((r) => ({ id: r.id, name: r.name, cls: r.class, prev: r.prev_school, dob: r.dob, parent: r.parent, phone: r.phone, address: r.address, status: r.status, date: r.applied_on, enrolled: r.enrolled_student_id, year: r.year }))
         .sort((a, b) => b.date.localeCompare(a.date)),
       committee: committee.map((r) => ({ id: r.id, role: r.role, name: r.name, phone: r.phone, photo: r.photo, msg: r.msg })),
       done: doneMap,
       points: points.map(pointFromRow).sort((a, b) => b.date.localeCompare(a.date)),
       notifications: notifs.map(notifFromRow).sort((a, b) => b.at.localeCompare(a.at)),
       notifRead: Object.fromEntries(reads.map((r) => [r.notification_id, 1])),
+      classes: classes.map((r) => ({ id: r.id, name: r.name, sort: r.sort })),
+      settings: Object.fromEntries(settingRows.map((r) => [r.key, r.value])),
+      pointCats: pcats.map(pcatFromRow),
       private: Object.fromEntries(privRows.map((r) => [r.student_id, { aadhaar: r.aadhaar || '', medical: r.medical_notes || '' }])),
     };
   },
 
   save() {},
+
+  // Anonymous: just what the public admission form needs.
+  async loadPublic() {
+    const [c, st] = await Promise.all([supabase.from('classes').select('*'), supabase.from('app_settings').select('*')]);
+    return {
+      classes: (c.data || []).map((r) => ({ id: r.id, name: r.name, sort: r.sort })),
+      settings: Object.fromEntries((st.data || []).map((r) => [r.key, r.value])),
+      pointCats: [],
+    };
+  },
 
   async leaderboard(from, to) {
     const { data, error } = await supabase.rpc('points_leaderboard', { p_from: from, p_to: to });
@@ -192,8 +209,8 @@ async function writeAction(a) {
       return check(await db.from('marks').upsert({ ...k, marks: a.val }));
     }
     case 'PAY':
-      return check(await db.from('payments').insert(a.months.map((m) => ({
-        receipt_no: a.no, student_id: a.sid, month: m, amount: a.amount, paid_on: a.date, mode: a.mode,
+      return check(await db.from('payments').insert(a.items.map((x) => ({
+        receipt_no: a.no, student_id: a.sid, category: x.cat, month: x.month, amount: x.amount, paid_on: a.date, mode: a.mode,
       }))));
     case 'POST':
       return check(await db.from('posts').insert(postRow(a.post)));
@@ -224,9 +241,19 @@ async function writeAction(a) {
       if (!a.priv) return undefined;
       return check(await db.from('student_private').upsert({ student_id: a.s.id, aadhaar: a.priv.aadhaar || null, medical_notes: a.priv.medical || null }));
     }
+    case 'CLASS_SAVE':
+      return check(await db.from('classes').upsert({ id: a.c.id, name: a.c.name, sort: a.c.sort ?? null }));
+    case 'CLASS_DEL':
+      return check(await db.from('classes').delete().eq('id', a.id));
+    case 'SETTING_SAVE':
+      return check(await db.from('app_settings').upsert({ key: a.key, value: a.value }));
+    case 'PCAT_SAVE':
+      return check(await db.from('point_categories').upsert(pcatRow(a.c)));
+    case 'PCAT_DEL':
+      return check(await db.from('point_categories').delete().eq('id', a.id));
     case 'POINT_ADD':
       return check(await db.from('points').insert({
-        id: a.p.id, student_id: a.p.sid, delta: a.p.delta, category: a.p.cat, reason: a.p.reason, date: a.p.date, author: a.p.by,
+        id: a.p.id, student_id: a.p.sid, delta: a.p.delta, category: a.p.cat, title: a.p.title || null, reason: a.p.reason, date: a.p.date, author: a.p.by,
       }));
     case 'POINT_DEL':
       return check(await db.from('points').delete().eq('id', a.id));

@@ -1,8 +1,8 @@
+import { examSubjects } from '../../store/selectors.js';
 import { Icon } from '../../components/Icon.jsx';
 import { LineChart, PairBars } from '../../components/charts.jsx';
 import { Card, Empty, H } from '../../components/ui.jsx';
 import { useApp } from '../../context.js';
-import { SUBJ } from '../../data/constants.js';
 import { examsWith, subjAvg } from '../../store/selectors.js';
 
 export function Analysis({ sid }) {
@@ -10,9 +10,11 @@ export function Analysis({ sid }) {
   const s = D.byId[sid];
   const exs = examsWith(state, sid);
   if (!exs.length) return (<Card c="p-6"><Empty /></Card>);
-  const rows = SUBJ.map((k) => {
-    const a = exs.reduce((acc, e) => acc + state.marks[e.id][sid][k] / e.max * 100, 0) / exs.length;
-    const b = exs.reduce((acc, e) => acc + (subjAvg(state, e.id, s.cls, k) || 0), 0) / exs.length;
+  const subs = [...new Set(exs.flatMap((e) => examSubjects(state, e.id, s.cls)))];
+  const rows = subs.map((k) => {
+    const withK = exs.filter((e) => state.marks[e.id][sid][k] != null);
+    const a = withK.reduce((acc, e) => acc + state.marks[e.id][sid][k] / e.max * 100, 0) / Math.max(1, withK.length);
+    const b = withK.reduce((acc, e) => acc + (subjAvg(state, e.id, s.cls, k) || 0), 0) / Math.max(1, withK.length);
     return { k, label: t("sub_" + k), a, b };
   }).sort((x, y) => y.a - x.a);
   const top = rows.slice(0, 2), low = rows.slice(-2).reverse();
@@ -46,7 +48,7 @@ export function Analysis({ sid }) {
         </Card>
         <Card c="p-5">
           <H>{t("trend")}</H>
-          <LineChart labels={exs.map((x) => tx(x.name).replace(/Unit Test /, "UT ").replace(/ Exam$/, ""))} series={SUBJ.map((k, i) => ({ name: t("sub_" + k), color: ["#36429c", "#0f766e", "#b45309", "#be123c", "#6d28d9", "#0369a1"][i], values: exs.map((e) => state.marks[e.id][sid][k] / e.max * 100) }))} />
+          <LineChart labels={exs.map((x) => tx(x.name).replace(/Unit Test /, "UT ").replace(/ Exam$/, ""))} series={subs.map((k, i) => ({ name: t("sub_" + k), color: ["#36429c", "#0f766e", "#b45309", "#be123c", "#6d28d9", "#0369a1", "#a16207", "#15803d"][i % 8], values: exs.map((e) => (state.marks[e.id][sid][k] != null ? state.marks[e.id][sid][k] / e.max * 100 : null)) }))} />
         </Card>
       </div>
     </div>

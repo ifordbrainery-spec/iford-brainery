@@ -1,3 +1,4 @@
+import { admissionYear, classIds } from '../lib/school.js';
 import { useState } from 'react';
 import { Icon } from './Icon.jsx';
 import { Btn, Field } from './ui.jsx';
@@ -6,7 +7,7 @@ import { TODAY, uid } from '../lib/utils.js';
 
 export function ApplyForm({ onDone }) {
   const { dispatch, t, toast } = useApp();
-  const blank = { name: "", cls: "7", prev: "", dob: "", parent: "", phone: "", address: "" };
+  const blank = { name: "", cls: classIds()[0] || "", prev: "", dob: "", parent: "", phone: "", address: "" };
   const [fm, setFm] = useState(blank);
   const [err, setErr] = useState({});
   const [ok, setOk] = useState(false);
@@ -20,7 +21,7 @@ export function ApplyForm({ onDone }) {
     if (fm.phone && fm.phone.replace(/\D/g, "").length < 10) er.phone = t("required");
     setErr(er);
     if (Object.keys(er).length) return;
-    const done = await dispatch({ type: "APP", app: { id: "a" + uid(), ...fm, name: fm.name.trim(), status: "applied", date: TODAY, enrolled: null } });
+    const done = await dispatch({ type: "APP", app: { id: "a" + uid(), ...fm, name: fm.name.trim(), status: "applied", date: TODAY, enrolled: null, year: admissionYear() } });
     if (!done) return;
     setFm(blank);
     setOk(true);
@@ -40,8 +41,7 @@ export function ApplyForm({ onDone }) {
       </Field>
       <Field label={t("apply_cls") + " *"}>
         <select className="fld" value={fm.cls} onChange={(e) => set("cls", e.target.value)}>
-          <option value="7">{t("cls7")}</option>
-          <option value="9">{t("cls9")}</option>
+          {classIds().map((c) => <option key={c} value={c}>{t("cls" + c)}</option>)}
         </select>
       </Field>
       <Field label={t("prev_school") + " *"} err={err.prev}>

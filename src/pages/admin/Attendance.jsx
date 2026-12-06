@@ -1,3 +1,4 @@
+import { classIds, classOpts, firstClass } from '../../lib/school.js';
 import { useState } from 'react';
 import { Icon } from '../../components/Icon.jsx';
 import { Avatar, Badge, Btn, Card, Empty, H, Seg, WaBtn } from '../../components/ui.jsx';
@@ -9,10 +10,10 @@ import { TODAY } from '../../lib/utils.js';
 export function Attendance() {
   const { state, D, dispatch, t, tx, lang, toast } = useApp();
   const f = useFmt();
-  const [cls, setCls] = useState("7");
+  const [cls, setCls] = useState(() => firstClass(state.students));
   const [date, setDate] = useState(TODAY);
   const [p, setP] = useState(() => {
-    for (let i = 1; i <= 6; i++) if (!state.attendance[`${TODAY}|7|${i}`]) return i;
+    for (let i = 1; i <= 6; i++) if (!state.attendance[`${TODAY}|${firstClass(state.students)}|${i}`]) return i;
     return 1;
   });
   const key = `${date}|${cls}|${p}`;
@@ -30,7 +31,7 @@ export function Attendance() {
       <Card c="p-4 grid gap-3 md:grid-cols-[auto_auto_1fr] items-end">
         <div>
           <div className="text-xs font-semibold text-slate-500 mb-1.5">{t("cls")}</div>
-          <Seg val={cls} on={setCls} opts={[["7", t("cls7")], ["9", t("cls9")]]} />
+          <Seg val={cls} on={setCls} opts={classOpts(t)} />
         </div>
         <div>
           <div className="text-xs font-semibold text-slate-500 mb-1.5">{t("date")}</div>

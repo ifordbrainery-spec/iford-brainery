@@ -1,8 +1,9 @@
+import { examSubjects } from '../../store/selectors.js';
 import { useState } from 'react';
 import { LineChart, PairBars } from '../../components/charts.jsx';
 import { Badge, Card, Empty, H, Seg } from '../../components/ui.jsx';
 import { useApp } from '../../context.js';
-import { EXAMS, SUBJ } from '../../data/constants.js';
+import { EXAMS} from '../../data/constants.js';
 import { examRows, examsWith, gradeOf, subjAvg } from '../../store/selectors.js';
 
 export function ParentMarks({ sid, student }) {
@@ -52,7 +53,7 @@ export function ParentMarks({ sid, student }) {
               </tr>
             </thead>
             <tbody>
-              {SUBJ.map((k) => {
+              {examSubjects(state, ex, s.cls).map((k) => {
                   const p = r.sm[k] / e.max * 100;
                   return (
                     <tr key={k} className="border-t border-slate-100">
@@ -80,7 +81,7 @@ export function ParentMarks({ sid, student }) {
         </Card>
         <Card c="p-5">
           <H>{student ? t("you") + " vs " + t("class_avg") : t("vs_avg")}</H>
-          <PairBars aName={student ? t("you") : tx(s.name)} bName={t("class_avg")} rows={SUBJ.map((k) => ({ label: t("sub_" + k), a: r.sm[k] / e.max * 100, b: subjAvg(state, ex, s.cls, k) }))} />
+          <PairBars aName={student ? t("you") : tx(s.name)} bName={t("class_avg")} rows={examSubjects(state, ex, s.cls).map((k) => ({ label: t("sub_" + k), a: r.sm[k] / e.max * 100, b: subjAvg(state, ex, s.cls, k) }))} />
         </Card>
       </div>
       <Card c="p-5">

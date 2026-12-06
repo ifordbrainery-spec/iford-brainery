@@ -1,3 +1,5 @@
+import { admissionYear } from '../../lib/school.js';
+import { classIds, monthlyRate } from '../../lib/school.js';
 // Committee members: read-only overview of the whole institution.
 import { useMemo } from 'react';
 import { Icon } from '../../components/Icon.jsx';
@@ -6,9 +8,9 @@ import { Leaderboard } from '../../components/points.jsx';
 import { PostList } from '../../components/PostList.jsx';
 import { Avatar, Badge, Card, Empty, H, Meter, STC, STK, Stat } from '../../components/ui.jsx';
 import { useApp, useFmt } from '../../context.js';
-import { CURM, EXAMS, FEE_MONTHS, FEE_RATE, SUBJ } from '../../data/constants.js';
+import { CURM, EXAMS, FEE_MONTHS } from '../../data/constants.js';
 import { TODAY, money } from '../../lib/utils.js';
-import { examRows, feeOf, subjAvg } from '../../store/selectors.js';
+import { examRows, examSubjects, feeOf, subjAvg } from '../../store/selectors.js';
 
 export function CommitteeOverview({ go }) {
   const { state, D, t, tx } = useApp();
@@ -39,8 +41,8 @@ export function CommitteeOverview({ go }) {
   // fees (up to the current month)
   const monthsSoFar = FEE_MONTHS.filter((m) => m <= CURM).length;
   const feeFor = (c) => {
-    const n = byCls(c).filter((s) => s.batch !== '2027').length;
-    const expected = n * monthsSoFar * FEE_RATE[c];
+    const n = byCls(c).filter((s) => feeOf(s, D.paid).overall !== 'na').length;
+    const expected = n * monthsSoFar * monthlyRate(c);
     const collected = state.payments.filter((p) => D.byId[p.sid]?.cls === c && p.month <= CURM).reduce((a, p) => a + p.amount, 0);
     return { expected, collected };
   };
@@ -49,7 +51,8 @@ export function CommitteeOverview({ go }) {
 
   // academics: latest exam that has marks
   const exam = [...EXAMS].reverse().find((e) => Object.keys(state.marks[e.id] || {}).length);
-  const acad = exam && ['7', '9'].map((c) => {
+  const active = classIds().filter((c) => byCls(c).length);
+  const acad = exam && active.map((c) => {
     const rows = examRows(state, exam.id, c).filter((r) => r.pct != null);
     const avg = rows.length ? rows.reduce((a, r) => a + r.pct, 0) / rows.length : null;
     const pass = rows.length ? (rows.filter((r) => r.pct >= 40).length / rows.length) * 100 : null;
@@ -57,8 +60,10 @@ export function CommitteeOverview({ go }) {
     return { c, avg, pass, top };
   });
 
+  const acadSubs = exam ? [...new Set(active.flatMap((c) => examSubjects(state, exam.id, c)))] : [];
+  const yearApps = state.applicants.filter((a) => String(a.year || admissionYear()) === String(admissionYear()));
   const appC = {};
-  state.applicants.forEach((a) => { appC[a.status] = (appC[a.status] || 0) + 1; });
+  yearApps.forEach((a) => { appC[a.status] = (appC[a.status] || 0) + 1; });
   const notices = state.posts.filter((p) => p.type === 'notice').slice(0, 4);
   const mgmt = state.committee.filter((m) => ['president', 'secretary', 'treasurer', 'principal', 'director'].includes(m.role));
   const pctTxt = (v) => (v == null ? '—' : Math.round(v) + '%');
@@ -69,7 +74,7 @@ export function CommitteeOverview({ go }) {
 
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <Stat icon="users" label={t('total_students')} value={studs.length}>
-          <div className="mt-4 flex gap-2 flex-wrap"><Badge k="blue">{t('cls7')}: {byCls('7').length}</Badge><Badge k="blue">{t('cls9')}: {byCls('9').length}</Badge></div>
+          <div className="mt-4 flex gap-2 flex-wrap">{classIds().map((c) => <Badge key={c} k="blue">{t('cls' + c)}: {byCls(c).length}</Badge>)}</div>
         </Stat>
         <Stat icon="calendar" label={t('today_att')} value={pctTxt(today)} sub={`${t('this_month')}: ${pctTxt(thisMonth)}`}>
           <div className="mt-4"><Meter pct={today ?? thisMonth} color="#059669" /></div>
@@ -77,7 +82,7 @@ export function CommitteeOverview({ go }) {
         <Stat icon="wallet" label={t('collected_y')} value={money(totalCollected)} sub={`${t('outstanding')}: ${money(outstanding)}`}>
           <div className="mt-4"><Meter pct={(totalCollected / Math.max(1, totalCollected + outstanding)) * 100} /></div>
         </Stat>
-        <Stat icon="userPlus" label={t('apps')} value={state.applicants.length}>
+        <Stat icon="userPlus" label={t('apps')} value={yearApps.length}>
           <div className="mt-4 flex gap-1.5 flex-wrap">{['applied', 'interview', 'admitted', 'waiting'].map((k) => <Badge key={k} k={STC[k]}>{t(STK[k])}: {appC[k] || 0}</Badge>)}</div>
         </Stat>
       </div>
@@ -86,7 +91,7 @@ export function CommitteeOverview({ go }) {
         <Card c="p-5 lg:col-span-2">
           <H>{t('att_trend_20')}</H>
           <LineChart labels={days.map((d) => d.slice(8) + '/' + d.slice(5, 7))} min={60} max={100}
-            series={[{ name: t('cls7'), color: '#36429c', values: days.map((d) => pct(att.day[d + '|7'])) }, { name: t('cls9'), color: '#0f766e', values: days.map((d) => pct(att.day[d + '|9'])) }]} />
+            series={active.map((c, i) => ({ name: t('cls' + c), color: ['#36429c', '#0f766e', '#b45309', '#be123c', '#6d28d9', '#0369a1'][i % 6], values: days.map((d) => pct(att.day[d + '|' + c])) }))} />
         </Card>
         <Card c="p-5">
           <H>{t('att_by_month')}</H>
@@ -108,7 +113,7 @@ export function CommitteeOverview({ go }) {
         <Card c="p-5">
           <H right={<button onClick={() => go('fees')} className="text-sm font-semibold text-navy-600">{t('details')} →</button>}>{t('fee_summary')}</H>
           <div className="space-y-5">
-            {['7', '9'].map((c) => {
+            {active.map((c) => {
               const { expected, collected } = feeFor(c);
               return (
                 <div key={c}>
@@ -135,8 +140,8 @@ export function CommitteeOverview({ go }) {
                 ))}
               </div>
               <table className="w-full text-sm">
-                <thead><tr className="text-slate-500 text-left"><th className="py-1.5 font-semibold">{t('subject')}</th><th className="py-1.5 font-semibold text-right">{t('cls7')}</th><th className="py-1.5 font-semibold text-right">{t('cls9')}</th></tr></thead>
-                <tbody>{SUBJ.map((k) => <tr key={k} className="border-t border-slate-100"><td className="py-1.5">{t('sub_' + k)}</td><td className="py-1.5 text-right tabular-nums">{pctTxt(subjAvg(state, exam.id, '7', k))}</td><td className="py-1.5 text-right tabular-nums">{pctTxt(subjAvg(state, exam.id, '9', k))}</td></tr>)}</tbody>
+                <thead><tr className="text-slate-500 text-left"><th className="py-1.5 font-semibold">{t('subject')}</th>{acad.map((a) => <th key={a.c} className="py-1.5 font-semibold text-right">{t('cls' + a.c)}</th>)}</tr></thead>
+                <tbody>{acadSubs.map((k) => <tr key={k} className="border-t border-slate-100"><td className="py-1.5">{t('sub_' + k)}</td>{acad.map((a) => <td key={a.c} className="py-1.5 text-right tabular-nums">{pctTxt(subjAvg(state, exam.id, a.c, k))}</td>)}</tr>)}</tbody>
               </table>
             </div>
           ) : <Empty />}

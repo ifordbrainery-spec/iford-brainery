@@ -1,3 +1,4 @@
+import { admissionYear } from '../../lib/school.js';
 import { useState } from 'react';
 import { ApplyForm } from '../../components/ApplyForm.jsx';
 import { Icon } from '../../components/Icon.jsx';
@@ -10,8 +11,10 @@ export function Admissions() {
   const [fl, setFl] = useState("all");
   const [nw, setNw] = useState(false);
   const c = {};
-  state.applicants.forEach((a) => c[a.status] = (c[a.status] || 0) + 1);
-  const list = state.applicants.filter((a) => fl === "all" || a.status === fl);
+  // only applications for the active admission year (Settings)
+  const yearApps = state.applicants.filter((a) => String(a.year || admissionYear()) === String(admissionYear()));
+  yearApps.forEach((a) => c[a.status] = (c[a.status] || 0) + 1);
+  const list = yearApps.filter((a) => fl === "all" || a.status === fl);
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
@@ -34,7 +37,7 @@ export function Admissions() {
                   <Avatar name={a.name} size={42} />
                   <div className="min-w-0">
                     <div className="font-semibold truncate">{tx(a.name)}</div>
-                    <div className="text-xs text-slate-500">{t("apply_cls")}: {a.cls} · {a.prev}</div>
+                    <div className="text-xs text-slate-500">{t("apply_cls")}: {t("cls" + a.cls)} · {a.prev}</div>
                   </div>
                 </div>
                 <div className="text-sm text-slate-600">

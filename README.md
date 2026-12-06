@@ -83,18 +83,21 @@ If you ran `schema.sql` before this page existed, also run `supabase/upgrade-001
 
 ### Points & ranking
 
-- **Teachers** — *Points & ranking → Quick points*: tap a student, then one tap adds
-  Great activity +5 · Homework +5 · Special achievement +10 · Custom +, or
-  Disturbed the class −5 · Discipline issue −10 · Homework not done −3 · Custom −.
-  Type a reason or change the date *before* tapping if needed. The same buttons are in each
+- **Teachers** — *Points & ranking → Quick points*: tap a student, then tap an **activity**
+  (grouped as Ibadah, Good Deeds, Social, Academic, Discipline…) to award its points in one tap —
+  e.g. Sunnah prayer +5, Duha prayer +5, Helped parents +10, Visited the sick +10,
+  Organizational work +10, Discipline issue −10. Or type a **one-time activity** with + or − points.
+  Type a reason or change the date *before* tapping if needed. The same panel is in each
   student's profile (*Points* tab). Wrong entry? Delete it from the history (tap the bin twice).
+- **Manage activities** (admin & teachers): add, edit or delete activities with English and
+  Malayalam titles, a group (or a new group) and default points. Every award stores its own copy of
+  the title, so editing or deleting an activity never changes points already given.
 - **Ranking is automatic** — computed from the points every time they change:
-  pick a month to see the **Class 7 topper, Class 9 topper and Star of the Month**, or switch to
+  pick a month to see the **topper of each class and the Star of the Month**, or switch to
   **Overall** for the academic year (June–March, set in `src/data/constants.js`).
   Ties share a rank; among equal totals, more positive points ranks first.
 - **Parents & students** see their own points history, rank and the leaderboard. In Supabase mode
   they only get the totals of other children (via `points_leaderboard()`), never their reasons.
-- Point values and labels live in `POINT_CATS` in `src/data/constants.js`.
 
 ### Parent notifications
 
@@ -140,6 +143,32 @@ the WhatsApp number when one is set.
 
 Existing database? Run `supabase/upgrade-003-committee-student-details.sql` once.
 
+### Settings (admin) — classes, admission year, subjects, fee categories
+
+*Admin → Settings* changes the app without touching code:
+
+- **Classes** — add (short code + English/Malayalam name + order), rename, delete. A class that
+  still has students can't be deleted. Every page (Dashboard, Students, Attendance, Marks, Fees,
+  Points, Admissions, Committee overview, admission form) reads the class list from the database.
+- **Admission year** — e.g. 2027 → 2028. The admission form, tracker and labels follow it; each
+  application is stored with its year, and students enrolled from it get that batch.
+- **Subjects** — add/rename/remove. Marks entry shows the current subjects; an exam that already has
+  marks keeps its own subjects, so old results never change. Removing a subject that has marks
+  archives it (it can be restored).
+- **Fee categories** — monthly (with a start month, so a fee added mid-year doesn't create
+  back-dues) or one-time, with an amount per class (leave a class empty if it doesn't apply).
+  Fees, reminders, receipts and parent notifications all list the items by category.
+  A category that already has payments is archived instead of deleted.
+
+Data: tables `classes`, `app_settings` (`admission_year`, `subjects`, `fee_categories`) and
+`point_categories`. Read access is public for classes/settings (the admission form needs them);
+only admins can change classes/settings; admins and teachers manage point activities.
+
+Existing database? Run `supabase/upgrade-004-dynamic-settings.sql` once — it creates the tables
+with the defaults (Class 6, 7, 9; current subjects; monthly + exam fee; the sample activities),
+turns the old fixed class/subject checks into a foreign key to `classes`, adds `payments.category`,
+`applicants.year` and `points.title`, and updates the notification triggers. It is safe to run twice.
+
 ### Who can see what (enforced in the database by RLS)
 
 | | Admin | Teacher | Committee | Parent | Student |
@@ -174,7 +203,7 @@ src/
     selectors.js          grades, ranks, fee status, averages, points totals & ranking
     notify.js             demo-mode copy of the database notification triggers
   data/
-    constants.js          subjects, periods, fee months & rates, exam calendar
+    constants.js          periods, academic-year months, exam calendar, default settings for new installs
     sampleData.js         demo data generator (also used by the seed script)
   lib/                    i18n (Malayalam/English), date & money helpers, WhatsApp texts
   components/             UI kit, charts, icons, fee receipt, homework list, admission form,
@@ -205,8 +234,9 @@ To add a feature: add an action in `store/reducer.js`, its database write in
 - **WhatsApp alerts** open WhatsApp with the message ready to send (`wa.me` link) — someone still
   taps Send. Fully automatic messages need the WhatsApp Business API (a paid provider such as
   Meta Cloud API or Twilio) called from a Supabase Edge Function.
-- **Settings** such as fee per month (₹1,500 / ₹1,800), fee months (June–March), exam dates and
-  period times are in `src/data/constants.js`.
+- **Classes, subjects, fee categories, admission year and point activities** are managed in the app
+  (Settings / Points pages). Still in code (`src/data/constants.js`): academic-year months
+  (June–March), exam calendar and period times.
 - **Receipt numbers** (`MH/26-27/0001`) come from a database sequence, so two people collecting
   fees at the same time never get the same number. A month can't be paid twice (unique constraint).
 - **Photos** upload to the Supabase `photos` bucket (public URLs). Keep them small (phone photos are fine).

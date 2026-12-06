@@ -1,7 +1,8 @@
 // Demo data generator: 57 students (classes 7 & 9), ~40 school days of period-wise attendance,
 // exam marks, fees, remarks, homework/notices, 2027 applicants and committee members.
 // Used by demo mode and by scripts/seed.mjs. Deterministic: same data on every run.
-import { CURM, EXAMS, FEE_MONTHS, FEE_RATE, POINT_CAT, SUBJ } from './constants.js';
+import { CURM, DEFAULT_CLASSES, DEFAULT_POINT_CATS, DEFAULT_SETTINGS, EXAMS, FEE_MONTHS, SUBJ } from './constants.js';
+import { setSchool } from '../lib/school.js';
 import { attendanceNotif, feeNotif, pointNotif, remarkNotif } from '../store/notify.js';
 import { TODAY, addDays, clamp, ds, pad, parseD, rng, uid } from '../lib/utils.js';
 
@@ -106,6 +107,7 @@ export function makeSeed() {
       marks[e.id][s.id] = o;
     });
   });
+  const RATE = Object.fromEntries(DEFAULT_SETTINGS.fee_categories.map((c) => [c.id, c.amounts]));
   const payments = [];
   let seq = 0;
   const ci = FEE_MONTHS.indexOf(CURM);
@@ -118,8 +120,12 @@ export function makeSeed() {
       seq++;
       const ms = FEE_MONTHS.slice(i, i + len);
       const mode = ["cash", "upi", "bank"][seq % 3];
-      ms.forEach((m) => payments.push({ no: `MH/26-27/${String(seq).padStart(4, "0")}`, sid: s.id, month: m, amount: FEE_RATE[s.cls], date: ms[0] + "-0" + (1 + seq % 4), mode }));
+      ms.forEach((m) => payments.push({ no: `MH/26-27/${String(seq).padStart(4, "0")}`, sid: s.id, cat: "tuition", month: m, amount: RATE.tuition[s.cls], date: ms[0] + "-0" + (1 + seq % 4), mode }));
       i += len;
+    }
+    if (r() < 0.8) { // one-time exam fee, paid in August
+      seq++;
+      payments.push({ no: `MH/26-27/${String(seq).padStart(4, "0")}`, sid: s.id, cat: "exam", month: "once", amount: RATE.exam[s.cls], date: "2026-08-1" + (seq % 9), mode: "cash" });
     }
   });
   const remarks = [];
@@ -141,7 +147,8 @@ export function makeSeed() {
     { id: uid(), type: "notice", cls: "all", title: { en: "Admissions for the 2027 academic year are open", ml: "2027 അധ്യയന വർഷത്തെ അഡ്മിഷൻ ആരംഭിച്ചു" }, body: { en: "Apply through the app or at the office.", ml: "ആപ്പ് വഴിയോ ഓഫീസിൽ നേരിട്ടോ അപേക്ഷിക്കാം." }, date: addDays(TODAY, -8) }
   ];
   const AP = [["Muhammed Hamdan", "മുഹമ്മദ് ഹംദാൻ", "7", "GUPS Kottakkal", "applied"], ["Fathima Rida", "ഫാത്തിമ റിദ", "7", "AMLPS Tirur", "interview"], ["Abdulla Ziyad", "അബ്ദുല്ല സിയാദ്", "9", "GHSS Edappal", "admitted"], ["Nihla Sherin", "നിഹ്‌ല ഷെറിൻ", "7", "AUPS Valanchery", "waiting"], ["Muhammed Shahid", "മുഹമ്മദ് ഷാഹിദ്", "9", "MES School Ponnani", "interview"], ["Aysha Nourin", "ആയിഷ നൗറിൻ", "7", "GMUPS Tanur", "applied"], ["Rayyan Ali", "റയ്യാൻ അലി", "7", "AUPS Kuttippuram", "applied"], ["Hadi Rahman", "ഹാദി റഹ്മാൻ", "9", "PPMHSS Kottakkal", "waiting"], ["Swaliha Fathima", "സ്വാലിഹ ഫാത്തിമ", "9", "GHSS Tirur", "applied"], ["Muhammed Afrin", "മുഹമ്മദ് അഫ്രിൻ", "7", "AMUPS Parappanangadi", "interview"], ["Ihsan Ahmed", "ഇഹ്‌സാൻ അഹമ്മദ്", "7", "GUPS Edappal", "applied"], ["Nadha Mariyam", "നദ മറിയം", "9", "IUHSS Valanchery", "applied"]];
-  const applicants = AP.map((a, i) => ({ id: "a" + i, name: { en: a[0], ml: a[1] }, cls: a[2], prev: a[3], status: a[4], dob: `${a[2] === "7" ? 2015 : 2013}-${pad(i % 12 + 1)}-${pad(i * 2 + 3)}`, parent: FATH[i * 4 % 15][0], phone: `+91 ${90480 + i} ${String(31200 + i * 137).padStart(5, "0")}`, address: PLACE[i % 8][0] + ", Malappuram", date: addDays(TODAY, -(2 + i * 3)), enrolled: null }));
+  const applicants = AP.map((a, i) => ({ id: "a" + i, name: { en: a[0], ml: a[1] }, cls: a[2], prev: a[3], status: a[4], dob: `${a[2] === "7" ? 2015 : 2013}-${pad(i % 12 + 1)}-${pad(i * 2 + 3)}`, parent: FATH[i * 4 % 15][0], phone: `+91 ${90480 + i} ${String(31200 + i * 137).padStart(5, "0")}`, address: PLACE[i % 8][0] + ", Malappuram", date: addDays(TODAY, -(2 + i * 3)), enrolled: null, year: 2027 }));
+  [3, 6, 10].forEach((i) => { applicants[i].cls = "6"; });
   const M = (role, en, ml, phone, msg) => ({ id: uid(), role, name: { en, ml }, phone, photo: null, msg: msg || null });
   const committee = [
     M("chief", "K. P. Abdul Hameed Haji", "കെ. പി. അബ്ദുൽ ഹമീദ് ഹാജി", "+91 94470 10001", { en: "Knowledge with good character is the light we hope every child carries out of these doors.", ml: "സ്വഭാവ മഹിമയോടു കൂടിയ അറിവാണ് ഓരോ കുട്ടിയും ഈ വാതിലുകളിലൂടെ കൊണ്ടുപോകേണ്ട വെളിച്ചം." }),
@@ -161,21 +168,26 @@ export function makeSeed() {
   ];
   // points: a few entries per student over the last ~9 weeks, mostly positive
   const points = [];
-  const PLUS = ['activity', 'homework', 'achieve'];
+  const PC = Object.fromEntries(DEFAULT_POINT_CATS.map((c) => [c.id, c]));
+  const PLUS = ['activity', 'homework', 'sunnah', 'duha', 'quran', 'parents', 'sick', 'org'];
   const MINUS = ['disturb', 'discipline', 'no_hw'];
   students.forEach((st, i) => {
     const n = 5 + Math.floor(r() * 9);
     for (let k = 0; k < n; k++) {
       const neg = r() < (low[st.id] ? 0.45 : 0.18);
-      const cat = neg ? MINUS[Math.floor(r() * 3)] : (r() < 0.12 ? 'achieve' : PLUS[Math.floor(r() * 2)]);
+      const cat = neg ? MINUS[Math.floor(r() * 3)] : (r() < 0.1 ? 'achieve' : PLUS[Math.floor(r() * PLUS.length)]);
       const date = addDays(TODAY, -Math.floor(r() * 62));
       if (parseD(date).getDay() === 0) continue;
-      points.push({ id: 'p' + i + '_' + k, sid: st.id, delta: POINT_CAT[cat].d, cat, reason: null, date, by: TEACH[(i + k) % 3] });
+      points.push({ id: 'p' + i + '_' + k, sid: st.id, delta: PC[cat].points, cat, title: PC[cat].title, reason: null, date, by: TEACH[(i + k) % 3] });
     }
   });
   points.sort((a, b) => b.date.localeCompare(a.date));
 
-  let seed = { v: 5, seed: TODAY, students, attendance, marks, payments, seq, remarks, posts, applicants, committee, done: {}, points, notifications: [], notifRead: {}, private: priv };
+  const classes = DEFAULT_CLASSES.map((c) => ({ ...c }));
+  const settings = JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
+  const pointCats = DEFAULT_POINT_CATS.map((c) => ({ ...c }));
+  setSchool({ classes, settings, pointCats }); // fee notifications below need the fee categories
+  let seed = { v: 6, classes, settings, pointCats, seed: TODAY, students, attendance, marks, payments, seq, remarks, posts, applicants, committee, done: {}, points, notifications: [], notifRead: {}, private: priv };
   // recent events → parent notifications (as the database triggers would have created them)
   const at = (d) => d + 'T10:00:00';
   const since = addDays(TODAY, -12);

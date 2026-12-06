@@ -34,7 +34,7 @@ export function attendanceNotif(s, sid, cls, date, at) {
   return upsertNotif(s, { key, sid, kind: 'attendance', data: { date, absent, late }, at });
 }
 
-export const pointNotif = (s, p, at) => upsertNotif(s, { key: 'pt|' + p.id, sid: p.sid, kind: 'points', data: { delta: p.delta, cat: p.cat, reason: p.reason || null, date: p.date }, at });
+export const pointNotif = (s, p, at) => upsertNotif(s, { key: 'pt|' + p.id, sid: p.sid, kind: 'points', data: { delta: p.delta, cat: p.cat, title: p.title || null, reason: p.reason || null, date: p.date }, at });
 export const remarkNotif = (s, r, at) => upsertNotif(s, { key: 'rm|' + r.id, sid: r.sid, kind: 'remark', data: { text: r.text, by: r.by, date: r.date }, at });
 export function marksNotif(s, sid, exam, at) {
   const vals = Object.values(s.marks[exam]?.[sid] || {}).filter((v) => v !== '' && v != null).map(Number);
@@ -42,7 +42,8 @@ export function marksNotif(s, sid, exam, at) {
 }
 export function feeNotif(s, no, sid, at) {
   const ps = s.payments.filter((p) => p.no === no && p.sid === sid);
-  return upsertNotif(s, { key: `fe|${no}|${sid}`, sid, kind: 'fee', data: { receipt: no, months: ps.map((p) => p.month).sort(), amount: ps.reduce((a, p) => a + p.amount, 0) }, at });
+  const items = ps.map((p) => ({ cat: p.cat || 'tuition', month: p.month })).sort((a, b) => (a.cat + a.month).localeCompare(b.cat + b.month));
+  return upsertNotif(s, { key: `fe|${no}|${sid}`, sid, kind: 'fee', data: { receipt: no, items, amount: ps.reduce((a, p) => a + p.amount, 0) }, at });
 }
 
 // Called by the reducer after each action (demo mode only).

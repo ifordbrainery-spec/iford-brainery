@@ -22,7 +22,7 @@ export function StudentDash({ sid }) {
         <div>
           <div className="text-navy-100 text-sm">{t("greet")},</div>
           <div className="text-2xl font-extrabold">{tx(s.name)}</div>
-          <div className="text-navy-100 text-sm">{f.wd(TODAY)}, {f.d(TODAY)} · {t("cls")} {s.cls}</div>
+          <div className="text-navy-100 text-sm">{f.wd(TODAY)}, {f.d(TODAY)} · {t("cls" + s.cls)}</div>
         </div>
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">

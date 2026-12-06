@@ -1,18 +1,19 @@
 // Turns a notification {kind, data} into text in the active language.
 // The database stores only kind + data, so every parent sees it in their own language.
-import { EXAMS, POINT_CAT } from '../data/constants.js';
+import { EXAMS } from '../data/constants.js';
+import { findFeeCat, findPointCat } from './school.js';
 import { money } from './utils.js';
 
 export function notifText(n, { t, tx, f, name }) {
   const d = n.data || {};
   switch (n.kind) {
     case 'points': {
-      const cat = POINT_CAT[d.cat];
+      const cat = findPointCat(d.cat);
       const sign = d.delta > 0 ? '+' : '−';
       return {
-        tone: d.delta > 0 ? 'green' : 'red', icon: cat?.icon || (d.delta > 0 ? 'plus' : 'minus'),
+        tone: d.delta > 0 ? 'green' : 'red', icon: d.delta > 0 ? 'star' : 'alertc',
         title: `${name}: ${sign}${Math.abs(d.delta)} ${t('pts')}`,
-        body: [d.reason || (cat ? tx(cat.name) : ''), f.d(d.date)].filter(Boolean).join(' · '),
+        body: [d.reason || tx(d.title) || (cat ? tx(cat.title) : ''), f.d(d.date)].filter(Boolean).join(' · '),
       };
     }
     case 'remark':
@@ -32,8 +33,16 @@ export function notifText(n, { t, tx, f, name }) {
         body: `${f.d(d.date)} · ${parts.join(' · ')}`,
       };
     }
-    case 'fee':
-      return { tone: 'green', icon: 'receipt', title: `${t('nt_fee')} — ${name}`, body: `${money(d.amount)} · ${(d.months || []).map(f.m).join(', ')} · ${d.receipt}` };
+    case 'fee': {
+      // newer data: items [{cat, month}]; older: months [...]
+      const items = d.items || (d.months || []).map((m) => ({ cat: 'tuition', month: m }));
+      const label = (x) => {
+        const c = findFeeCat(x.cat);
+        if (x.month === 'once') return c ? tx(c.name) : x.cat;
+        return (x.cat !== 'tuition' && c ? tx(c.name) + ' ' : '') + f.m(x.month);
+      };
+      return { tone: 'green', icon: 'receipt', title: `${t('nt_fee')} — ${name}`, body: `${money(d.amount)} · ${items.map(label).join(', ')} · ${d.receipt}` };
+    }
     default:
       return { tone: 'gray', icon: 'bell', title: name, body: '' };
   }

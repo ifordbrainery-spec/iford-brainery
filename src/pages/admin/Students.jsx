@@ -1,3 +1,5 @@
+import { examSubjects } from '../../store/selectors.js';
+import { classOpts } from '../../lib/school.js';
 import { useState } from 'react';
 import { Icon } from '../../components/Icon.jsx';
 import { Remarks } from '../../components/Remarks.jsx';
@@ -5,7 +7,6 @@ import { PointsHistory, PointsPanel } from '../../components/points.jsx';
 import { CollectModal, FeeMonths, ReceiptList, ReceiptModal } from '../../components/fees.jsx';
 import { Avatar, Badge, Btn, Card, Empty, Modal, SBadge, Seg, WaBtn } from '../../components/ui.jsx';
 import { useApp, useFmt } from '../../context.js';
-import { SUBJ } from '../../data/constants.js';
 import { feeMsg } from '../../lib/messages.js';
 import { TODAY, uid } from '../../lib/utils.js';
 import { dayStat, examRows, examsWith, feeOf } from '../../store/selectors.js';
@@ -22,7 +23,7 @@ export function Students() {
   return (
     <div className="space-y-4">
       <Card c="p-3 sm:p-4 flex flex-col sm:flex-row gap-3 sm:items-center">
-        <Seg val={cls} on={setCls} opts={[["all", t("all") + ` (${state.students.length})`], ["7", t("cls7")], ["9", t("cls9")]]} />
+        <Seg val={cls} on={setCls} opts={[["all", t("all") + ` (${state.students.length})`], ...classOpts(t)]} />
         <div className="relative flex-1">
           <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"><Icon n="search" /></span>
           <input className="fld pl-10" placeholder={t("search")} value={q} onChange={(e) => setQ(e.target.value)} />
@@ -38,7 +39,7 @@ export function Students() {
                 <Avatar name={s.name} photo={s.photo} size={48} />
                 <div className="min-w-0 flex-1">
                   <div className="font-bold text-navy-900 truncate">{tx(s.name)}</div>
-                  <div className="text-xs text-slate-500 mt-0.5">{t("cls")} {s.cls} · {t("roll")} {s.roll}{s.batch ? " · " + t("batch27") : ""}</div>
+                  <div className="text-xs text-slate-500 mt-0.5">{t("cls" + s.cls)} · {t("roll")} {s.roll}{s.batch ? " · " + s.batch + " " + t("batch_word") : ""}</div>
                   <div className="flex gap-1.5 mt-2 flex-wrap">
                     <Badge k={a == null ? "gray" : a >= 90 ? "green" : a >= 75 ? "yellow" : "red"}>
                       {a == null ? "—" : a + "%"}
@@ -70,6 +71,7 @@ export function StudentProfile({ sid, onClose }) {
   const a = D.attStat(s.id);
   const fe = feeOf(s, D.paid);
   const exs = examsWith(state, s.id);
+  const profSubs = [...new Set(exs.flatMap((e) => examSubjects(state, e.id, s.cls)))];
   const onPhoto = (e) => {
     const file = e.target.files[0];
     if (!file) return;
@@ -107,11 +109,11 @@ export function StudentProfile({ sid, onClose }) {
         </div>
         <div className="min-w-0 flex-1">
           <div className="text-xl font-extrabold text-navy-900">{tx(s.name)}</div>
-          <div className="text-sm text-slate-500">{t("cls")} {s.cls} · {t("roll")} {s.roll}{s.adm_no ? " · " + s.adm_no : ""}</div>
+          <div className="text-sm text-slate-500">{t("cls" + s.cls)} · {t("roll")} {s.roll}{s.adm_no ? " · " + s.adm_no : ""}</div>
           <div className="flex gap-1.5 mt-2 flex-wrap">
             <Badge k="blue">{t("att_pct")} {a.pct == null ? "—" : a.pct + "%"}</Badge>
             <SBadge st={fe.overall} />
-            {s.batch && (<Badge k="yellow">{t("batch27")}</Badge>)}
+            {s.batch && (<Badge k="yellow">{s.batch + " " + t("batch_word")}</Badge>)}
           </div>
         </div>
         {canEdit && <Btn kind="ghost" on={() => setEditing(true)}><Icon n="edit" s={16} />{t("edit_student")}</Btn>}
@@ -141,7 +143,7 @@ export function StudentProfile({ sid, onClose }) {
               {s.history.map((h) => (
                   <li key={h.year} className="ms-4">
                     <div className="absolute -start-[7px] w-3 h-3 rounded-full bg-navy-500 mt-1.5" />
-                    <div className="text-sm font-semibold">{h.year} · {t("cls")} {h.cls}</div>
+                    <div className="text-sm font-semibold">{h.year} · {t("cls" + h.cls)}</div>
                     <div className="text-sm text-slate-500">{tx(h.note)}</div>
                   </li>
                 ))}
@@ -151,7 +153,7 @@ export function StudentProfile({ sid, onClose }) {
                   <table className="w-full text-sm min-w-[520px]">
                     <thead>
                       <tr className="text-left text-slate-500 border-b">
-                        {[t("exam"), ...SUBJ.map((k) => t("sub_" + k).slice(0, lang === "ml" ? 6 : 4)), "%", t("grade"), t("rank")].map((h) => (<th key={h} className="py-2 pr-2 font-semibold">{h}</th>))}
+                        {[t("exam"), ...profSubs.map((k) => t("sub_" + k).slice(0, lang === "ml" ? 6 : 4)), "%", t("grade"), t("rank")].map((h) => (<th key={h} className="py-2 pr-2 font-semibold">{h}</th>))}
                       </tr>
                     </thead>
                     <tbody>
@@ -160,7 +162,7 @@ export function StudentProfile({ sid, onClose }) {
                           return (
                             <tr key={e.id} className="border-b border-slate-100">
                               <td className="py-2 pr-2 font-medium">{tx(e.name)}</td>
-                              {SUBJ.map((k) => (
+                              {profSubs.map((k) => (
                                   <td key={k} className="py-2 pr-2 tabular-nums">
                                     {r.sm[k]}
                                     <span className="text-slate-400">/{e.max}</span>
@@ -213,8 +215,8 @@ export function StudentProfile({ sid, onClose }) {
           <div>
             <FeeMonths fe={fe} />
             <div className="flex gap-2 flex-wrap mt-4">
-              {canEdit && fe.dueMonths.length > 0 && (<Btn on={() => setPay(true)}><Icon n="wallet" s={16} />{t("collect")}</Btn>)}
-              {canEdit && fe.dueMonths.length > 0 && (<WaBtn phone={waNumber(s)} label={t("reminder")} text={feeMsg(lang, s, fe, f)} />)}
+              {canEdit && fe.dueItems.length > 0 && (<Btn on={() => setPay(true)}><Icon n="wallet" s={16} />{t("collect")}</Btn>)}
+              {canEdit && fe.dueItems.length > 0 && (<WaBtn phone={waNumber(s)} label={t("reminder")} text={feeMsg(lang, s, fe, f)} />)}
             </div>
             <ReceiptList sid={s.id} onOpen={setRc} />
           </div>

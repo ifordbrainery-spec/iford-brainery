@@ -39,6 +39,15 @@ if (force) {
 
 const s = makeSeed();
 console.log('Seeding…');
+// school configuration (schema.sql already inserted these defaults; upsert keeps them in sync)
+for (const [t, rows] of [
+  ['classes', s.classes.map((c) => ({ id: c.id, name: c.name, sort: c.sort }))],
+  ['app_settings', Object.entries(s.settings).map(([key, value]) => ({ key, value }))],
+  ['point_categories', s.pointCats.map((c) => ({ id: c.id, title: c.title, group_name: c.group, default_points: c.points }))],
+]) {
+  const { error } = await db.from(t).upsert(rows);
+  if (error) throw new Error(`${t}: ${error.message}`);
+}
 await insert('students', s.students.map((x) => ({
   id: x.id, class: x.cls, roll: x.roll, name: x.name, dob: x.dob, blood: x.blood, address: x.address,
   father: x.father, mother: x.mother, phone: x.phone, emergency: x.emergency, photo: x.photo, batch: x.batch || null, history: x.history,
@@ -47,7 +56,7 @@ await insert('students', s.students.map((x) => ({
 await insert('student_private', Object.entries(s.private || {}).map(([sid, p]) => ({ student_id: sid, aadhaar: p.aadhaar || null, medical_notes: p.medical || null })));
 await insert('committee', s.committee.map((m) => ({ id: m.id, role: m.role, name: m.name, phone: m.phone, photo: m.photo, msg: m.msg })));
 await insert('posts', s.posts.map((p) => ({ id: p.id, type: p.type, class: p.cls, subject: p.sub || null, title: p.title, body: p.body, date: p.date, due: p.due || null })));
-await insert('applicants', s.applicants.map((a) => ({ id: a.id, name: a.name, class: a.cls, prev_school: a.prev, dob: a.dob, parent: a.parent, phone: a.phone, address: a.address, status: a.status, applied_on: a.date })));
+await insert('applicants', s.applicants.map((a) => ({ id: a.id, name: a.name, class: a.cls, prev_school: a.prev, dob: a.dob, parent: a.parent, phone: a.phone, address: a.address, status: a.status, applied_on: a.date, year: a.year || null })));
 const att = [];
 for (const [k, rec] of Object.entries(s.attendance)) {
   const [date, cls, period] = k.split('|');
@@ -57,8 +66,8 @@ await insert('attendance', att);
 const mk = [];
 for (const [exam, bySt] of Object.entries(s.marks)) for (const [sid, o] of Object.entries(bySt)) for (const [subject, marks] of Object.entries(o)) mk.push({ exam_id: exam, student_id: sid, subject, marks });
 await insert('marks', mk);
-await insert('payments', s.payments.map((p) => ({ receipt_no: p.no, student_id: p.sid, month: p.month, amount: p.amount, paid_on: p.date, mode: p.mode })));
-await insert('points', s.points.map((p) => ({ id: p.id, student_id: p.sid, delta: p.delta, category: p.cat, reason: p.reason, date: p.date, author: p.by })));
+await insert('payments', s.payments.map((p) => ({ receipt_no: p.no, student_id: p.sid, category: p.cat || 'tuition', month: p.month, amount: p.amount, paid_on: p.date, mode: p.mode })));
+await insert('points', s.points.map((p) => ({ id: p.id, student_id: p.sid, delta: p.delta, category: p.cat, title: p.title || null, reason: p.reason, date: p.date, author: p.by })));
 await insert('remarks', s.remarks.map((r) => ({ id: r.id, student_id: r.sid, author: r.by, date: r.date, text: r.text })));
 const { error: qErr } = await db.rpc('sync_receipt_seq');
 if (qErr) throw qErr;

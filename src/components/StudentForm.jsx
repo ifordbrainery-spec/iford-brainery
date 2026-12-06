@@ -1,3 +1,4 @@
+import { admissionYear, classIds } from '../lib/school.js';
 // Add / edit a student (admin & teachers). Aadhaar and medical notes are saved separately
 // (table `student_private`, staff-only); everyone else only ever sees the last 4 Aadhaar digits.
 import { useState } from 'react';
@@ -32,7 +33,7 @@ export function StudentForm({ student, onClose, onSaved }) {
   const name = typeof s.name === 'object' ? s.name : { en: s.name || '', ml: '' };
 
   const [f, setF] = useState({
-    adm_no: s.adm_no || '', cls: s.cls || '7', roll: String(s.roll || nextRoll(s.cls || '7')),
+    adm_no: s.adm_no || '', cls: s.cls || classIds()[0], roll: String(s.roll || nextRoll(s.cls || classIds()[0])),
     name_en: name.en || '', name_ml: name.ml || '', photo: s.photo || null,
     dob: s.dob || '', blood: s.blood && s.blood !== '—' ? s.blood : '', aadhaar: formatAadhaar(priv.aadhaar),
     father: txv(s.father, lang), mother: txv(s.mother, lang), guardian: txv(s.guardian, lang), occupation: txv(s.occupation, lang),
@@ -121,11 +122,11 @@ export function StudentForm({ student, onClose, onSaved }) {
               {f.photo && <button type="button" onClick={() => set('photo', null)} className="rounded-xl px-3 min-h-[44px] text-sm text-slate-500 hover:bg-slate-50">{t('del')}</button>}
             </div>
           </div>
-          {F({ k: 'adm_no', label: t('adm_no'), req: true, placeholder: 'MH/2027/001' })}
+          {F({ k: 'adm_no', label: t('adm_no'), req: true, placeholder: `MH/${admissionYear()}/001` })}
           <div className="grid grid-cols-2 gap-3">
             <Field label={t('cls') + ' *'}>
               <select className="fld" value={f.cls} onChange={(e) => { const c = e.target.value; setF((o) => ({ ...o, cls: c, roll: rollTouched ? o.roll : String(nextRoll(c)) })); }}>
-                <option value="7">{t('cls7')}</option><option value="9">{t('cls9')}</option>
+                {classIds().map((c) => <option key={c} value={c}>{t("cls" + c)}</option>)}
               </select>
             </Field>
             <div data-err={errs.roll ? '1' : undefined}>

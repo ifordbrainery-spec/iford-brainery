@@ -1,8 +1,9 @@
+import { classIds, classOpts, firstClass } from '../../lib/school.js';
 // Teachers: quick +/- points per student, the automatic leaderboard, and recent entries.
 import { useMemo, useState } from 'react';
 import { Icon } from '../../components/Icon.jsx';
 import { Avatar, Card, Empty, H, Seg } from '../../components/ui.jsx';
-import { Leaderboard, PointsHistory, PointsPanel, signed } from '../../components/points.jsx';
+import { ActivityManager, Leaderboard, PointsHistory, PointsPanel, signed } from '../../components/points.jsx';
 import { useApp } from '../../context.js';
 import { CURM, YEAR_END, YEAR_START } from '../../data/constants.js';
 import { monthRange, pointTotals } from '../../store/selectors.js';
@@ -10,9 +11,10 @@ import { monthRange, pointTotals } from '../../store/selectors.js';
 export function Points() {
   const { state, t, tx } = useApp();
   const [tab, setTab] = useState('quick');
-  const [cls, setCls] = useState('7');
+  const [cls, setCls] = useState(() => firstClass(state.students));
   const [q, setQ] = useState('');
   const [open, setOpen] = useState(null);
+  const [manage, setManage] = useState(false);
   const [mf, mt] = monthRange(CURM);
   const month = useMemo(() => pointTotals(state.points, mf, mt), [state.points, mf, mt]);
   const year = useMemo(() => pointTotals(state.points, YEAR_START, YEAR_END), [state.points]);
@@ -22,12 +24,16 @@ export function Points() {
 
   return (
     <div className="space-y-4">
-      <Seg val={tab} on={setTab} opts={[['quick', t('quick_pts')], ['board', t('ranking')], ['recent', t('recent_pts')]]} />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Seg val={tab} on={setTab} opts={[['quick', t('quick_pts')], ['board', t('ranking')], ['recent', t('recent_pts')]]} />
+        <button onClick={() => setManage(true)} className="inline-flex items-center gap-2 rounded-xl ring-1 ring-slate-200 bg-white px-4 min-h-[44px] text-sm font-semibold text-navy-700 hover:bg-slate-50"><Icon n="edit" s={15} />{t('manage_activities')}</button>
+      </div>
+      {manage && <ActivityManager onClose={() => setManage(false)} />}
 
       {tab === 'quick' && (
         <Card c="overflow-hidden">
           <div className="p-4 flex flex-col sm:flex-row gap-3 sm:items-center border-b border-slate-100">
-            <Seg val={cls} on={(c) => { setCls(c); setOpen(null); }} opts={[['7', t('cls7')], ['9', t('cls9')]]} />
+            <Seg val={cls} on={(c) => { setCls(c); setOpen(null); }} opts={classOpts(t)} />
             <div className="relative flex-1">
               <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"><Icon n="search" /></span>
               <input className="fld pl-10" placeholder={t('search')} value={q} onChange={(e) => setQ(e.target.value)} />

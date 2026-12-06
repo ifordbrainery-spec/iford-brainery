@@ -1,15 +1,15 @@
+import { classIds, classOpts, subjects } from '../../lib/school.js';
 import { useState } from 'react';
 import { Icon } from '../../components/Icon.jsx';
 import { PostList } from '../../components/PostList.jsx';
 import { Btn, Card, Field, H, Seg } from '../../components/ui.jsx';
 import { useApp } from '../../context.js';
-import { SUBJ } from '../../data/constants.js';
 import { TODAY, addDays, uid } from '../../lib/utils.js';
 
 export function Posts() {
   const { state, dispatch, t, toast } = useApp();
   const [fl, setFl] = useState("all");
-  const blank = { type: "homework", cls: "7", sub: "mat", title: "", body: "", due: addDays(TODAY, 2) };
+  const blank = { type: "homework", cls: classIds()[0] || "all", sub: subjects()[0] || "", title: "", body: "", due: addDays(TODAY, 2) };
   const [fm, setFm] = useState(blank);
   const [err, setErr] = useState(false);
   const set = (k, v) => setFm({ ...fm, [k]: v });
@@ -34,15 +34,14 @@ export function Posts() {
           <div className="grid grid-cols-2 gap-3">
             <Field label={t("for_cls")}>
               <select className="fld" value={fm.cls} onChange={(e) => set("cls", e.target.value)}>
-                <option value="7">{t("cls7")}</option>
-                <option value="9">{t("cls9")}</option>
+                {classIds().map((c) => <option key={c} value={c}>{t("cls" + c)}</option>)}
                 <option value="all">{t("whole")}</option>
               </select>
             </Field>
             {fm.type !== "notice" && (
                 <Field label={t("subject")}>
                   <select className="fld" value={fm.sub} onChange={(e) => set("sub", e.target.value)}>
-                    {SUBJ.map((k) => (<option key={k} value={k}>{t("sub_" + k)}</option>))}
+                    {subjects().map((k) => (<option key={k} value={k}>{t("sub_" + k)}</option>))}
                   </select>
                 </Field>
               )}
@@ -63,7 +62,7 @@ export function Posts() {
       </Card>
       <Card c="p-5">
         <div className="mb-4">
-          <Seg val={fl} on={setFl} opts={[["all", t("all")], ["homework", t("homework")], ["notice", t("notice")], ["7", t("cls7")], ["9", t("cls9")]]} />
+          <Seg val={fl} on={setFl} opts={[["all", t("all")], ["homework", t("homework")], ["notice", t("notice")], ...classOpts(t)]} />
         </div>
         <PostList posts={list} canDel />
       </Card>

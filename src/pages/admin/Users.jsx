@@ -128,7 +128,7 @@ function StudentPicker({ value, onChange, single }) {
               <button type="button" onClick={() => toggle(s.id)} className={'w-full flex items-center gap-3 px-2.5 min-h-[44px] rounded-lg text-left text-sm ' + (on ? 'bg-navy-50' : 'hover:bg-slate-50')}>
                 <span className={'w-5 h-5 grid place-items-center border-2 ' + (single ? 'rounded-full ' : 'rounded-md ') + (on ? 'bg-navy-700 border-navy-700 text-white' : 'border-slate-300')}>{on && <Icon n="check" s={12} />}</span>
                 <span className="flex-1 min-w-0 truncate font-medium">{tx(s.name)}</span>
-                <span className="text-xs text-slate-500 whitespace-nowrap">{t('cls')} {s.cls} · {s.roll}</span>
+                <span className="text-xs text-slate-500 whitespace-nowrap">{t("cls" + s.cls)} · {s.roll}</span>
               </button>
             </li>
           );

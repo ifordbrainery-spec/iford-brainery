@@ -1,3 +1,4 @@
+import { admissionYear, findClass, findSubject } from './school.js';
 // Malayalam / English strings: key → [ml, en]. t('key') picks the active language;
 // tx(value) reads bilingual data objects like {en, ml}.
 import { timetable } from '../data/constants.js';
@@ -14,21 +15,19 @@ export const T = {
   n_marks: ["മാർക്കുകളും പരീക്ഷകളും", "Marks & exams"],
   n_fees: ["ഫീസ് മാനേജ്‌മെന്റ്", "Fee management"],
   n_posts: ["ഹോംവർക്കും അറിയിപ്പുകളും", "Homework & notices"],
-  n_adm: ["2027 അഡ്മിഷൻ", "2027 admissions"],
+  n_adm: ["{year} അഡ്മിഷൻ", "{year} admissions"],
   n_comm: ["മാനേജ്‌മെന്റ് & രക്ഷാധികാരി കമ്മിറ്റി", "Management & Patron Committee"],
   n_comm_s: ["കമ്മിറ്റി", "Committee"],
   n_overview: ["കുട്ടിയുടെ നില", "Child overview"],
   n_pfees: ["ഫീസ് & അറിയിപ്പുകൾ", "Fees & notices"],
   n_analysis: ["പഠന വിശകലനം", "Learning analysis"],
-  n_apply: ["2027 അഡ്മിഷൻ അപേക്ഷ", "Apply for 2027"],
+  n_apply: ["{year} അഡ്മിഷൻ അപേക്ഷ", "Apply for {year}"],
   n_pmarks: ["മാർക്ക് ലിസ്റ്റ് & പ്രോഗ്രസ് കാർഡ്", "Marks & progress card"],
   total_students: ["ആകെ വിദ്യാർത്ഥികൾ", "Total students"],
-  cls7: ["ക്ലാസ് 7", "Class 7"],
-  cls9: ["ക്ലാസ് 9", "Class 9"],
   cls: ["ക്ലാസ്", "Class"],
   today_att: ["ഇന്നത്തെ ഹാജർ", "Today’s attendance"],
   fee_month: ["ഈ മാസത്തെ ഫീസ് കളക്ഷൻ", "Fee collection this month"],
-  apps: ["2027 അഡ്മിഷൻ അപേക്ഷകൾ", "2027 admission applications"],
+  apps: ["{year} അഡ്മിഷൻ അപേക്ഷകൾ", "{year} admission applications"],
   all: ["എല്ലാം", "All"],
   search: ["പേര് / റോൾ നമ്പർ തിരയുക", "Search name or roll no."],
   roll: ["റോൾ നമ്പർ", "Roll no."],
@@ -105,7 +104,7 @@ export const T = {
   submit: ["അപേക്ഷ സമർപ്പിക്കുക", "Submit application"],
   app_ok: ["അപേക്ഷ ലഭിച്ചു. അഡ്മിഷൻ ട്രാക്കറിൽ ചേർത്തു.", "Application received and added to the admission tracker."],
   required: ["ഈ വിവരം നിർബന്ധമാണ്", "This field is required"],
-  app_form_t: ["2027 അധ്യയന വർഷത്തേക്കുള്ള അഡ്മിഷൻ ഫോം", "Admission form for the 2027 academic year"],
+  app_form_t: ["{year} അധ്യയന വർഷത്തേക്കുള്ള അഡ്മിഷൻ ഫോം", "Admission form for the {year} academic year"],
   patron: ["രക്ഷാധികാരി കമ്മിറ്റി", "Patron Committee"],
   management: ["മാനേജ്‌മെന്റ് കമ്മിറ്റി", "Management Committee"],
   add_member: ["അംഗത്തെ ചേർക്കുക", "Add member"],
@@ -161,7 +160,7 @@ export const T = {
   no_marks: ["മാർക്കുകൾ ഇതുവരെ ചേർത്തിട്ടില്ല", "No marks entered yet"],
   tip_s: ["ഈ മികവ് തുടരുക", "Keep up this strength"],
   tip_f: ["അധ്യാപകരോട് സംശയങ്ങൾ ചോദിക്കുക, ദിവസവും പരിശീലിക്കുക", "Ask teachers about doubts and practise a little daily"],
-  batch27: ["2027 ബാച്ച്", "2027 batch"],
+  batch_word: ["ബാച്ച്", "batch"],
   applied_on: ["അപേക്ഷിച്ച തീയതി", "Applied on"],
   overall: ["മൊത്തം", "Overall"],
   day_detail: ["ദിവസത്തെ വിശദാംശങ്ങൾ", "Day detail"],
@@ -177,12 +176,6 @@ export const T = {
   intro_admin: ["ഇന്നത്തെ സ്ഥാപന നില ഒറ്റനോട്ടത്തിൽ", "Today at the institution, at a glance"],
   wa_all: ["എല്ലാവരുടെയും ലിസ്റ്റ് കോപ്പി ചെയ്യുക", "Copy absentee list"],
   open: ["തുറക്കുക", "Open"],
-  sub_mal: ["മലയാളം", "Malayalam"],
-  sub_eng: ["ഇംഗ്ലീഷ്", "English"],
-  sub_ara: ["അറബിക്", "Arabic"],
-  sub_mat: ["ഗണിതം", "Mathematics"],
-  sub_sci: ["ശാസ്ത്രം", "Science"],
-  sub_soc: ["സാമൂഹ്യശാസ്ത്രം", "Social Science"],
   rk_chief: ["മുഖ്യ രക്ഷാധികാരി", "Chief Patron"],
   rk_patron: ["രക്ഷാധികാരി", "Patron"],
   rk_advisor: ["ഉപദേശക സമിതി അംഗം", "Advisory Board Member"],
@@ -213,6 +206,25 @@ export const T = {
   // users & logins
   n_users: ["യൂസർമാരും ലോഗിനും", "Users & logins"],
   acct_role: ["റോൾ", "Role"],
+  // settings
+  n_settings: ["സെറ്റിംഗ്സ്", "Settings"], settings_intro: ["ക്ലാസുകൾ, അഡ്മിഷൻ വർഷം, വിഷയങ്ങൾ, ഫീസ് ഇനങ്ങൾ — കോഡ് മാറ്റാതെ ഇവിടെ നിന്ന് നിയന്ത്രിക്കാം.", "Classes, admission year, subjects and fee categories — managed here, no code changes needed."],
+  classes: ["ക്ലാസുകൾ", "Classes"], add_class: ["ക്ലാസ് ചേർക്കുക", "Add class"], edit_class: ["ക്ലാസ് തിരുത്തുക", "Edit class"], class_code: ["ക്ലാസ് കോഡ്", "Class code"],
+  class_code_help: ["ചെറിയ കോഡ് (ഉദാ: 8, 10, HIFZ). പിന്നീട് മാറ്റാൻ കഴിയില്ല.", "A short code (e.g. 8, 10, HIFZ). It can’t be changed later."],
+  code_rule: ["അക്ഷരങ്ങൾ/അക്കങ്ങൾ മാത്രം, 12 വരെ", "Letters/digits only, up to 12"], code_taken: ["ഈ കോഡ് ഇതിനകം ഉണ്ട്", "This code is already used"], sort_order: ["ക്രമം", "Display order"],
+  class_has_students: ["ഈ ക്ലാസിൽ കുട്ടികളുണ്ട് — ആദ്യം അവരെ മറ്റൊരു ക്ലാസിലേക്ക് മാറ്റുക.", "This class has students — move them to another class first."],
+  adm_year: ["അഡ്മിഷൻ വർഷം", "Admission year"], adm_year_help: ["പുതിയ അഡ്മിഷൻ ഫോമും ട്രാക്കറും ഈ വർഷത്തേക്കുള്ളതാണ്.", "The admission form and tracker are for this year."],
+  subjects_t: ["വിഷയങ്ങൾ", "Subjects"], add_subject: ["വിഷയം ചേർക്കുക", "Add subject"], edit_subject: ["വിഷയം തിരുത്തുക", "Edit subject"],
+  subject_help: ["മാർക്ക് ഉള്ള വിഷയം നീക്കിയാൽ ആർക്കൈവ് ആകും — പഴയ ഫലങ്ങൾ അതേപോലെ നിലനിൽക്കും.", "Removing a subject that has marks archives it — old results stay as they are."],
+  archived: ["ആർക്കൈവ് ചെയ്തു", "Archived"], restore: ["തിരികെ കൊണ്ടുവരിക", "Restore"],
+  fee_cats: ["ഫീസ് ഇനങ്ങൾ", "Fee categories"], add_fee: ["ഫീസ് ഇനം ചേർക്കുക", "Add fee category"], edit_fee: ["ഫീസ് ഇനം തിരുത്തുക", "Edit fee category"], fee_kind: ["തരം", "Type"],
+  starts_from: ["തുടങ്ങുന്ന മാസം", "Starts from"], kind_monthly: ["മാസംതോറും", "Monthly"], kind_once: ["ഒറ്റത്തവണ", "One-time"], amount_per_class: ["ക്ലാസ് തിരിച്ചുള്ള തുക", "Amount per class"],
+  amount_help: ["തുക നൽകാത്ത ക്ലാസുകൾക്ക് ഈ ഫീസ് ബാധകമല്ല.", "Leave a class empty if this fee doesn’t apply to it."], for_items: ["ഇനം", "For"], student_word: ["വിദ്യാർത്ഥി", "Student"],
+  // point activities
+  no_activities: ["ആക്ടിവിറ്റികൾ ഇല്ല — താഴെ ഒറ്റത്തവണ ആക്ടിവിറ്റി ചേർക്കാം.", "No activities yet — use a one-time activity below."],
+  one_time: ["ഒറ്റത്തവണ ആക്ടിവിറ്റി", "One-time activity"], one_time_ph: ["ആക്ടിവിറ്റി / കാരണം", "Activity / reason"], plus_pts: ["പോയിന്റ് കൂട്ടുക", "Add points"], minus_pts: ["പോയിന്റ് കുറയ്ക്കുക", "Deduct points"],
+  manage_activities: ["ആക്ടിവിറ്റികൾ നിയന്ത്രിക്കുക", "Manage activities"], add_activity: ["ആക്ടിവിറ്റി ചേർക്കുക", "Add activity"],
+  activity_en: ["ആക്ടിവിറ്റി (ഇംഗ്ലീഷ്)", "Activity (English)"], activity_ml: ["ആക്ടിവിറ്റി (മലയാളം)", "Activity (Malayalam)"], group: ["വിഭാഗം", "Group"], new_group: ["പുതിയ വിഭാഗം…", "New group…"],
+  default_points: ["പോയിന്റ്", "Points"], activities_help: ["പഴയ പോയിന്റുകളെ ഇത് ബാധിക്കില്ല.", "Changes don’t affect points already given."],
   // committee member role
   r_committee: ["കമ്മിറ്റി മെമ്പർ", "Committee Member"], role_committee: ["കമ്മിറ്റി മെമ്പർ", "Committee Member"],
   role_help_committee: ["സ്ഥാപനത്തിന്റെ എല്ലാ വിവരങ്ങളും റിപ്പോർട്ടുകളും കാണാം — ഒന്നും മാറ്റാൻ കഴിയില്ല. ആധാർ, ആരോഗ്യ കുറിപ്പുകൾ കാണില്ല.", "Can view every report and record — cannot change anything. Never sees Aadhaar or medical notes."],
@@ -263,9 +275,15 @@ export const T = {
   change_pw: ["പാസ്‌വേഡ് മാറ്റുക", "Change password"], search_user: ["പേര് / ഇമെയിൽ തിരയുക", "Search name or email"]
 };
 
+// Translator. Also resolves the admin-managed names: "cls<id>" → class name, "sub_<id>" → subject
+// name, and "{year}" → the active admission year (all from Settings).
 export const makeT = (lang) => (k) => {
+  if (k.startsWith("cls") && k.length > 3) { const c = findClass(k.slice(3)); if (c) return c.name?.[lang] || c.name?.en || k.slice(3); }
+  if (k.startsWith("sub_")) { const sj = findSubject(k.slice(4)); return sj ? sj.name?.[lang] || sj.name?.en : k.slice(4); }
   const v = T[k];
-  return v ? v[lang === "ml" ? 0 : 1] : k;
+  if (!v && k.startsWith("cls") && k.length > 3) return (lang === "ml" ? "ക്ലാസ് " : "Class ") + k.slice(3);
+  const out = v ? v[lang === "ml" ? 0 : 1] : k;
+  return out.includes("{year}") ? out.replaceAll("{year}", admissionYear()) : out;
 };
 
 export const makeTx = (lang) => (v) => v == null ? "" : typeof v === "object" ? v[lang] || v.en || v.ml || "" : String(v);

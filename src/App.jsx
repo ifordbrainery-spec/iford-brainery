@@ -1,3 +1,4 @@
+import { classIds } from './lib/school.js';
 import { useContext, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { ApplyForm } from './components/ApplyForm.jsx';
 import { Icon } from './components/Icon.jsx';
@@ -20,6 +21,8 @@ import { MyPoints } from './pages/shared/MyPoints.jsx';
 import { CommitteeNotices, CommitteeOverview, CommitteeRanking } from './pages/committee/Overview.jsx';
 import { NotificationBell, useBrowserAlerts } from './components/Notifications.jsx';
 import { Users } from './pages/admin/Users.jsx';
+import { Settings } from './pages/admin/Settings.jsx';
+import { setSchool } from './lib/school.js';
 import { ParentFees } from './pages/parent/FeesNotices.jsx';
 import { ParentOverview } from './pages/parent/Overview.jsx';
 import { AttCalendar } from './pages/shared/AttendanceCalendar.jsx';
@@ -34,7 +37,7 @@ const REMOTE = DataService.mode === 'supabase';
 
 // Sidebar / tab bar per portal: [page id, icon, label key]
 export const NAV = {
-  admin: [['dash', 'home', 'n_dash'], ['students', 'users', 'n_students'], ['att', 'calendar', 'n_att'], ['marks', 'chart', 'n_marks'], ['points', 'trophy', 'n_points'], ['fees', 'wallet', 'n_fees'], ['posts', 'megaphone', 'n_posts'], ['adm', 'userPlus', 'n_adm'], ['comm', 'landmark', 'n_comm_s'], ['users', 'userCog', 'n_users']],
+  admin: [['dash', 'home', 'n_dash'], ['students', 'users', 'n_students'], ['att', 'calendar', 'n_att'], ['marks', 'chart', 'n_marks'], ['points', 'trophy', 'n_points'], ['fees', 'wallet', 'n_fees'], ['posts', 'megaphone', 'n_posts'], ['adm', 'userPlus', 'n_adm'], ['comm', 'landmark', 'n_comm_s'], ['users', 'userCog', 'n_users'], ['settings', 'settings', 'n_settings']],
   parent: [['p_over', 'home', 'n_overview'], ['p_att', 'calendar', 'n_att'], ['p_marks', 'chart', 'n_pmarks'], ['p_points', 'trophy', 'n_ppoints'], ['p_fees', 'wallet', 'n_pfees'], ['comm', 'landmark', 'n_comm_s'], ['apply', 'userPlus', 'n_apply']],
   committee: [['c_dash', 'home', 'n_overview_inst'], ['students', 'users', 'n_students'], ['fees', 'wallet', 'n_fees'], ['adm', 'userPlus', 'n_adm'], ['c_rank', 'trophy', 'n_points'], ['c_posts', 'megaphone', 'n_posts'], ['comm', 'landmark', 'n_comm_s']],
   student: [['s_dash', 'home', 'n_dash'], ['s_an', 'trend', 'n_analysis'], ['s_points', 'trophy', 'n_ppoints'], ['s_att', 'calendar', 'n_att'], ['s_marks', 'chart', 'n_marks'], ['comm', 'landmark', 'n_comm_s']],
@@ -104,6 +107,7 @@ export function App() {
 /* The portal UI: header, navigation, and the current page. */
 function Shell({ initial, lang, setLang, fixedRole, profile, onSignOut }) {
   const [state, rawDispatch] = useReducer(reducer, initial);
+  setSchool(state); // publish classes/subjects/fees/year/activities for this render (see lib/school.js)
   const stateRef = useRef(state);
   stateRef.current = state;
   const family = fixedRole === 'parent' || fixedRole === 'student';
@@ -151,7 +155,7 @@ function Shell({ initial, lang, setLang, fixedRole, profile, onSignOut }) {
   const D = useMemo(() => {
     const byId = {};
     state.students.forEach((s) => { byId[s.id] = s; });
-    const paid = new Set(state.payments.map((p) => p.sid + '|' + p.month));
+    const paid = new Set(state.payments.map((p) => `${p.sid}|${p.cat || 'tuition'}|${p.month}`));
     const att = {};
     const dset = new Set();
     Object.entries(state.attendance).forEach(([k, rec]) => {
@@ -171,12 +175,12 @@ function Shell({ initial, lang, setLang, fixedRole, profile, onSignOut }) {
   const bellSids = REMOTE ? state.students.map((s) => s.id) : cur ? [cur] : [];
   const switchRole = (r) => { setDemoRole(r); setPage(NAV[r][0][0]); window.scrollTo(0, 0); };
   const go = (p) => { setPage(p); window.scrollTo(0, 0); };
-  const nav = NAV[role].filter((n) => n[0] !== 'users' || canManage); // Users page: admins only
+  const nav = NAV[role].filter((n) => !['users', 'settings'].includes(n[0]) || canManage); // admins only
   const curNav = nav.find((n) => n[0] === page) || nav[0];
   const needsChild = (role === 'parent' || role === 'student') && curNav[0] !== 'comm' && curNav[0] !== 'apply';
 
   const P = {
-    dash: <AdminDash go={go} />, students: <Students />, att: <Attendance />, marks: <Marks />, fees: <Fees />, posts: <Posts />, adm: <Admissions />, comm: <Committee />, users: <Users />, points: <Points />,
+    dash: <AdminDash go={go} />, students: <Students />, att: <Attendance />, marks: <Marks />, fees: <Fees />, posts: <Posts />, adm: <Admissions />, comm: <Committee />, users: <Users />, settings: <Settings />, points: <Points />,
     p_points: <MyPoints sid={cur} />, s_points: <MyPoints sid={cur} />,
     c_dash: <CommitteeOverview go={go} />, c_rank: <CommitteeRanking />, c_posts: <CommitteeNotices />,
     p_over: <ParentOverview sid={cur} go={go} />, p_att: <AttCalendar sid={cur} />, p_marks: <ParentMarks sid={cur} key={cur} />, p_fees: <ParentFees sid={cur} />,
@@ -257,7 +261,7 @@ function Shell({ initial, lang, setLang, fixedRole, profile, onSignOut }) {
               <label className="flex items-center gap-2 w-full sm:w-auto">
                 <span className="text-sm font-semibold text-slate-500 whitespace-nowrap">{role === 'parent' ? t('viewing') : t('r_student')}</span>
                 <select className="fld sm:!w-72" value={cur} onChange={(e) => setSid(e.target.value)}>
-                  {['7', '9'].map((c) => (
+                  {classIds().map((c) => (
                     <optgroup key={c} label={t('cls' + c)}>
                       {state.students.filter((s) => s.cls === c).sort((a, b) => a.roll - b.roll).map((s) => <option key={s.id} value={s.id}>{tx(s.name)} ({s.roll})</option>)}
                     </optgroup>

@@ -1,3 +1,4 @@
+import { admissionYear } from '../lib/school.js';
 // Pure state transitions for every user action. App.jsx passes each action to
 // DataService.apply() as well, so the same change is written to Supabase.
 import { makeSeed } from '../data/sampleData.js';
@@ -26,7 +27,7 @@ function baseReducer(s, a) {
       return { ...s, marks: { ...s.marks, [a.exam]: ex } };
     }
     case "PAY":
-      return { ...s, seq: s.seq + 1, payments: [...s.payments, ...a.months.map((m) => ({ no: a.no, sid: a.sid, month: m, amount: a.amount, date: a.date, mode: a.mode }))] };
+      return { ...s, seq: s.seq + 1, payments: [...s.payments, ...a.items.map((x) => ({ no: a.no, sid: a.sid, cat: x.cat, month: x.month, amount: x.amount, date: a.date, mode: a.mode }))] };
     case "POST":
       return { ...s, posts: [a.post, ...s.posts] };
     case "DEL_POST":
@@ -72,7 +73,7 @@ export function prepareAction(s, a) {
     if (!ap || ap.enrolled) return a;
     const roll = Math.max(0, ...s.students.filter((x) => x.cls === ap.cls).map((x) => x.roll)) + 1;
     const nm = typeof ap.name === "object" ? ap.name : { en: ap.name, ml: ap.name };
-    const student = { id: "s" + uid(), cls: ap.cls, roll, name: nm, dob: ap.dob, blood: "—", address: ap.address, father: ap.parent, mother: "—", phone: ap.phone, emergency: { name: ap.parent, phone: ap.phone }, photo: null, batch: "2027", history: [{ year: "2026", cls: "—", note: { en: "Previous school: " + ap.prev, ml: "മുൻ സ്കൂൾ: " + ap.prev } }] };
+    const student = { id: "s" + uid(), cls: ap.cls, roll, name: nm, dob: ap.dob, blood: "—", address: ap.address, father: ap.parent, mother: "—", phone: ap.phone, emergency: { name: ap.parent, phone: ap.phone }, photo: null, batch: String(ap.year || admissionYear()), history: [{ year: "2026", cls: "—", note: { en: "Previous school: " + ap.prev, ml: "മുൻ സ്കൂൾ: " + ap.prev } }] };
     return { ...a, student };
   }
   if (a.type === "DONE") return { ...a, on: !s.done[a.sid + "|" + a.pid] };
@@ -103,6 +104,26 @@ export function reducer(s, a) {
       n = { ...s, notifications: [a.n, ...s.notifications.filter((x) => x.id !== a.n.id)], notifRead: read };
       break;
     }
+    // ── Settings (admin) and point activities (admin & teachers) ──
+    case 'CLASS_SAVE': {
+      const ex = s.classes.some((c) => c.id === a.c.id);
+      n = { ...s, classes: ex ? s.classes.map((c) => (c.id === a.c.id ? a.c : c)) : [...s.classes, a.c] };
+      break;
+    }
+    case 'CLASS_DEL':
+      n = { ...s, classes: s.classes.filter((c) => c.id !== a.id) };
+      break;
+    case 'SETTING_SAVE':
+      n = { ...s, settings: { ...s.settings, [a.key]: a.value } };
+      break;
+    case 'PCAT_SAVE': {
+      const ex = s.pointCats.some((c) => c.id === a.c.id);
+      n = { ...s, pointCats: ex ? s.pointCats.map((c) => (c.id === a.c.id ? a.c : c)) : [...s.pointCats, a.c] };
+      break;
+    }
+    case 'PCAT_DEL':
+      n = { ...s, pointCats: s.pointCats.filter((c) => c.id !== a.id) };
+      break;
     case 'STUDENT_SAVE': { // add or edit a student; private = {aadhaar, medical} (staff only)
       const st = { ...a.s };
       if (a.priv) st.aadhaar_last4 = a.priv.aadhaar ? a.priv.aadhaar.slice(-4) : null;

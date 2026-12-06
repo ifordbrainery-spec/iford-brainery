@@ -14,7 +14,7 @@ export function ChildHeader({ sid }) {
       <Avatar name={s.name} photo={s.photo} size={64} />
       <div className="min-w-0 flex-1">
         <div className="text-xl font-extrabold">{tx(s.name)}</div>
-        <div className="text-navy-100 text-sm">{t("cls")} {s.cls} · {t("roll")} {s.roll} · {t("father")}: {tx(s.father)}</div>
+        <div className="text-navy-100 text-sm">{t("cls" + s.cls)} · {t("roll")} {s.roll} · {t("father")}: {tx(s.father)}</div>
       </div>
     </Card>
   );
