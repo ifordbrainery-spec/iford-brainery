@@ -13,7 +13,14 @@ export function ParentMarks({ sid, student }) {
   const exs = examsWith(state, sid);
   const [pick, setEx] = useState(null);
   const ex = exs.some((x) => x.id === pick) ? pick : exs.length ? exs[exs.length - 1].id : null;
-  if (!exs.length) return (<Card c="p-6"><Empty /></Card>);
+  if (!exs.length) {
+    return (
+      <div className="space-y-4">
+        <div className="flex justify-end"><ProgressCardButton primary sids={[sid]} /></div>
+        <Card c="p-6"><Empty /></Card>
+      </div>
+    );
+  }
   const e = findExam(ex) || exs[exs.length - 1];
   const r = examRows(state, ex, s.cls).find((x) => x.s.id === sid);
   const n = state.students.filter((x) => x.cls === s.cls).length;
@@ -26,7 +33,7 @@ export function ParentMarks({ sid, student }) {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Seg val={ex} on={setEx} opts={exs.map((x) => [x.id, tx(x.name)])} />
-        <ProgressCardButton sids={[sid]} />
+        <ProgressCardButton primary sids={[sid]} />
       </div>
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <Card c="overflow-hidden">

@@ -60,7 +60,7 @@ export function Attendance() {
         {mode === 'period' && (
           <div className="min-w-0">
             <div className="text-xs font-semibold text-slate-500 mb-1.5">{t('period')}</div>
-            <div className="flex gap-1.5 overflow-x-auto noscroll">
+            <div className="flex gap-1.5 overflow-x-auto noscroll md:flex-wrap md:overflow-visible">
               {Array.from({ length: n }, (_, k) => k + 1).map((i) => {
                 const done = !!state.attendance[`${date}|${cls}|${i}`];
                 return (

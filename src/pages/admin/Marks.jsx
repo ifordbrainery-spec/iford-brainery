@@ -75,7 +75,12 @@ export function Marks() {
               {rows.map((r) => (
                 <tr key={r.s.id} className="border-t border-slate-100 hover:bg-navy-50/40">
                   <td className="px-3 py-1.5 text-slate-400 tabular-nums">{r.s.roll}</td>
-                  <td className="px-3 py-1.5 font-medium whitespace-nowrap">{tx(r.s.name)}</td>
+                  <td className="px-3 py-1.5 font-medium whitespace-nowrap">
+                    <div className="flex items-center justify-between gap-3">
+                      <span>{tx(r.s.name)}</span>
+                      <ProgressCardButton small sids={[r.s.id]} label={t('progress_card')} title={`${t('progress_card')} — ${tx(r.s.name)} (${t('view_print')})`} />
+                    </div>
+                  </td>
                   {subs.map((k) => {
                     const max = examMax(e, cls, k);
                     const v = r.sm[k];

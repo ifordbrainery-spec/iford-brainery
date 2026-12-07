@@ -7,7 +7,7 @@ import { Icon } from '../../components/Icon.jsx';
 import { Badge, Btn, Card, Empty, Field, H, Modal, Seg } from '../../components/ui.jsx';
 import { useApp, useFmt } from '../../context.js';
 import { CURM, FEE_MONTHS } from '../../data/constants.js';
-import { classList, classOpts } from '../../lib/school.js';
+import { MAX_PERIODS, classList, classOpts } from '../../lib/school.js';
 import { DEFAULT_PERIODS } from '../../data/constants.js';
 import { money } from '../../lib/utils.js';
 
@@ -138,7 +138,7 @@ function AcademicSetup() {
   const [mode, setMode] = useState(state.settings.attendance_mode || 'daily');
   const [ps, setPs] = useState(() => (state.settings.periods?.length ? state.settings.periods : DEFAULT_PERIODS).map((p) => ({ ...p })));
   const yOk = YEAR_RE.test(y);
-  const psOk = ps.length >= 1 && ps.length <= 8 && ps.every((p) => TIME_RE.test(p.start) && TIME_RE.test(p.end) && p.start < p.end);
+  const psOk = ps.length >= 1 && ps.length <= MAX_PERIODS && ps.every((p) => TIME_RE.test(p.start) && TIME_RE.test(p.end) && p.start < p.end);
   const setP = (i, k, v) => setPs((o) => o.map((p, j) => (j === i ? { ...p, [k]: v } : p)));
   const addP = () => setPs((o) => {
     const last = o[o.length - 1];
@@ -180,7 +180,7 @@ function AcademicSetup() {
               </li>
             ))}
           </ol>
-          {ps.length < 8 && <button onClick={addP} className="mt-2 inline-flex items-center gap-1.5 text-sm font-semibold text-navy-600 min-h-[36px]"><Icon n="plus" s={15} />{t('add_period')}</button>}
+          {ps.length < MAX_PERIODS && <button onClick={addP} className="mt-2 inline-flex items-center gap-1.5 text-sm font-semibold text-navy-600 min-h-[36px]"><Icon n="plus" s={15} />{t('add_period')}</button>}
           {!psOk && <p className="text-xs text-rose-600 mt-1">{t('periods_invalid')}</p>}
           <p className="text-xs text-slate-500 mt-1">{t('periods_help')}</p>
         </div>

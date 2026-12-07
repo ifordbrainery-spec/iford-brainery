@@ -118,14 +118,20 @@ export function ProgressCards({ sids, onClose }) {
   );
 }
 
-export function ProgressCardButton({ sids, label }) {
+// primary = filled navy button (the main action on the page); small = compact button for table rows
+export function ProgressCardButton({ sids, label, primary, small, title }) {
   const { t } = useApp();
   const [open, setOpen] = useState(false);
   if (!sids.length) return null;
+  const cls = small
+    ? 'inline-flex items-center gap-1.5 rounded-lg ring-1 ring-slate-200 bg-white px-2.5 min-h-[36px] text-xs font-semibold text-navy-700 hover:bg-navy-50 whitespace-nowrap'
+    : primary
+      ? 'inline-flex items-center gap-2 rounded-xl bg-navy-700 text-white px-4 min-h-[44px] text-sm font-semibold hover:bg-navy-800'
+      : 'inline-flex items-center gap-2 rounded-xl ring-1 ring-slate-200 bg-white px-4 min-h-[44px] text-sm font-semibold text-navy-700 hover:bg-slate-50';
   return (
     <>
-      <button onClick={() => setOpen(true)} className="inline-flex items-center gap-2 rounded-xl ring-1 ring-slate-200 bg-white px-4 min-h-[44px] text-sm font-semibold text-navy-700 hover:bg-slate-50">
-        <Icon n="printer" s={15} />{label || t('progress_card')}
+      <button onClick={() => setOpen(true)} className={cls} title={title} aria-label={title}>
+        <Icon n="printer" s={small ? 14 : 16} />{label || t('pc_view_print')}
       </button>
       {open && <ProgressCards sids={sids} onClose={() => setOpen(false)} />}
     </>

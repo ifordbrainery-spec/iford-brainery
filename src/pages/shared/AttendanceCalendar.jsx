@@ -75,7 +75,7 @@ export function AttCalendar({ sid }) {
                   <span className={'text-xs sm:text-sm font-semibold ' + (d === TODAY ? 'text-navy-700' : 'text-slate-700')}>{+d.slice(8)}</span>
                   {!sun && !fut && v && !hasPeriods && <i className={'block w-3 h-3 rounded-full ' + DOT[v]} />}
                   {!sun && !fut && hasPeriods && (
-                    <span className="grid grid-cols-3 gap-[2px] sm:gap-[3px]">
+                    <span className={'grid gap-[2px] sm:gap-[3px] ' + (ps.length > 9 ? 'grid-cols-4' : 'grid-cols-3')}>
                       {ps.map((x, j) => <i key={j} className={'block w-[6px] h-[6px] sm:w-2 sm:h-2 rounded-[2px] ' + (x ? DOT[x] : 'bg-slate-200')} />)}
                     </span>
                   )}

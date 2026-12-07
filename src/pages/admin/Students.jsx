@@ -141,7 +141,7 @@ export function StudentProfile({ sid, onClose }) {
         )}
       {tab === "acad" && (
           <div className="space-y-5">
-            <div className="flex justify-end"><ProgressCardButton sids={[s.id]} /></div>
+            <div className="flex justify-end"><ProgressCardButton primary sids={[s.id]} /></div>
             <ol className="relative border-s-2 border-navy-100 ms-2 space-y-3">
               {s.history.map((h, hi) => (
                   <li key={hi} className="ms-4">

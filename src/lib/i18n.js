@@ -287,7 +287,7 @@ export const T = {
   all_word: ["എല്ലാം", "All"], none_word: ["ഒന്നുമില്ല", "None"], end_before_start: ["അവസാന തീയതി തുടക്കത്തിന് മുമ്പാകരുത്", "End date can’t be before the start date"],
   exam_has_marks: ["ഈ പരീക്ഷയ്ക്ക് മാർക്ക് ചേർത്തിട്ടുണ്ട് — ഒഴിവാക്കാൻ കഴിയില്ല", "Marks have been entered for this exam — it can’t be deleted"],
   no_exam_setup: ["ഈ ക്ലാസിന് ഈ പരീക്ഷയിൽ വിഷയങ്ങൾ ചേർത്തിട്ടില്ല — 'പരീക്ഷകൾ ക്രമീകരിക്കുക' തുറക്കുക. ഇപ്പോൾ എല്ലാ വിഷയങ്ങളും കാണിക്കുന്നു.", "No subjects are set for this class in this exam — open “Manage exams”. Showing all subjects for now."],
-  progress_card: ["പ്രോഗ്രസ് കാർഡ്", "Progress card"], progress_cards_class: ["ക്ലാസിന്റെ പ്രോഗ്രസ് കാർഡുകൾ", "Class progress cards"],
+  progress_card: ["പ്രോഗ്രസ് കാർഡ്", "Progress card"], pc_view_print: ["പ്രോഗ്രസ് കാർഡ് — കാണുക / പ്രിന്റ്", "Progress card — View / Print"], view_print: ["കാണുക / പ്രിന്റ്", "View / Print"], progress_cards_class: ["ക്ലാസിന്റെ എല്ലാ പ്രോഗ്രസ് കാർഡുകളും — പ്രിന്റ്", "Print all progress cards (class)"],
   print_pdf: ["പ്രിന്റ് / PDF", "Print / Save PDF"], class_teacher: ["ക്ലാസ് ടീച്ചർ", "Class teacher"], parent_sign: ["രക്ഷിതാവിന്റെ ഒപ്പ്", "Parent’s signature"],
   // ---- notices, links, materials ----
   pinned: ["മുകളിൽ പിൻ ചെയ്തത്", "Pinned"], open_link: ["ലിങ്ക് തുറക്കുക", "Open link"], pin: ["പിൻ ചെയ്യുക", "Pin"], unpin: ["പിൻ മാറ്റുക", "Unpin"],
@@ -303,7 +303,7 @@ export const T = {
   att_mode_default: ["ഹാജർ രീതി (സ്ഥിരം)", "Default attendance mode"],
   att_mode_help: ["ദിവസം തോറും: ഓരോ കുട്ടിക്കും ദിവസത്തിൽ ഒരു മാർക്ക്. പിരീഡ് തോറും: ഓരോ പിരീഡിനും.", "Daily: one mark per student per day. Period-wise: one mark per period."],
   periods_t: ["പിരീഡ് സമയങ്ങൾ", "Period times"], add_period: ["പിരീഡ് ചേർക്കുക", "Add period"], start_time: ["തുടക്കം", "Start"], end_time: ["അവസാനം", "End"],
-  periods_invalid: ["1–8 പിരീഡുകൾ; ഓരോന്നിന്റെയും അവസാനം തുടക്കത്തിന് ശേഷമാകണം.", "1–8 periods; each must end after it starts."],
+  periods_invalid: ["1–12 പിരീഡുകൾ; ഓരോന്നിന്റെയും അവസാനം തുടക്കത്തിന് ശേഷമാകണം.", "1–12 periods; each must end after it starts."],
   periods_help: ["ടൈംടേബിളിലും പിരീഡ് ഹാജറിലും ഈ സമയങ്ങൾ ഉപയോഗിക്കും.", "Used by the timetable and period-wise attendance."], remove: ["നീക്കുക", "Remove"],
   // ---- settings: promotion ----
   promote_t: ["വാർഷിക ക്ലാസ് കയറ്റം", "Annual class promotion"],

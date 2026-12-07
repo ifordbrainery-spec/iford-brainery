@@ -13,13 +13,13 @@
 begin;
 
 -- ───────────────────────── 1. Daily attendance ─────────────────────────
--- period 0 = the whole day (daily mode); periods 1–8 = period-wise marks.
+-- period 0 = the whole day (daily mode); periods 1–12 = period-wise marks.
 -- status: P present · A absent · L late · E leave (approved leave; not counted against the attendance %)
 
 alter table public.attendance drop constraint if exists attendance_status_check;
 alter table public.attendance add constraint attendance_status_check check (status in ('P', 'A', 'L', 'E'));
 alter table public.attendance drop constraint if exists attendance_period_check;
-alter table public.attendance add constraint attendance_period_check check (period between 0 and 8);
+alter table public.attendance add constraint attendance_period_check check (period between 0 and 12);
 create index if not exists attendance_class_date_idx on public.attendance (class, date);
 
 -- ───────────────────────── 2. Exams ─────────────────────────
@@ -94,7 +94,7 @@ alter table public.posts add constraint posts_link_check check (link is null or 
 create table if not exists public.timetable (
   class     text     not null references public.classes (id) on update cascade on delete cascade,
   weekday   smallint not null check (weekday between 1 and 6),   -- 1 = Monday … 6 = Saturday
-  period    smallint not null check (period between 1 and 8),
+  period    smallint not null check (period between 1 and 12),
   subject   text,                                                -- subject id from app_settings.subjects
   teacher   text,
   primary key (class, weekday, period)

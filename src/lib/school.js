@@ -12,7 +12,7 @@ let cfg = {
   admissionYear: 2027,
   pointCats: [],        // [{ id, title: {en, ml}, group, points }]
   exams: [],            // [{ id, name, date, end, year, max, subjects: { [cls]: [{ sub, max }] } }]
-  timetable: [],        // [{ cls, wd: 1-6, p: 1-8, sub, teacher }]
+  timetable: [],        // [{ cls, wd: 1-6, p: 1-12, sub, teacher }]
   periods: [],          // [{ start: '9:30', end: '10:15' }]
   academicYear: '2026-27',
   attendanceMode: 'daily', // 'daily' (one mark per day) or 'period' (each period)
@@ -45,6 +45,7 @@ export const examMax = (exam, cls, sub) => examSetup(exam, cls).find((x) => x.su
 
 // ── timetable & periods ──
 export const periods = () => cfg.periods;
+export const MAX_PERIODS = 12; // P1–P12 (the database allows the same)
 export const periodCount = () => Math.max(1, cfg.periods.length || 6);
 // '13:45' → '1:45' (school hours, no am/pm)
 export const fmtTime = (v) => { const m = /^(\d{1,2}):(\d{2})$/.exec(v || ''); if (!m) return v || ''; const h = +m[1] % 12 || 12; return `${h}:${m[2]}`; };

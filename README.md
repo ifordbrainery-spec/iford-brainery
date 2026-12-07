@@ -212,6 +212,16 @@ New tables: `exams`, `exam_subjects`, `timetable`. New columns: `posts.link` and
 New settings: `academic_year`, `attendance_mode`, `periods`. Attendance now allows period 0 (the whole
 day) and status `E` (leave), and `marks.exam_id` now references `exams`.
 
+### Upgrade 006 — up to 12 periods
+
+You can now set up to 12 periods (P1–P12) in Settings → Period times. The Timetable and period-wise
+Attendance pages follow that number. **If you already ran upgrade 005**, run
+`supabase/upgrade_006_periods_12.sql` once; it raises the database limit from 8 to 12. A fresh `schema.sql` already allows 12.
+
+Progress cards: *Marks & exams* has a **Progress card** button on every student row and a
+**Print all progress cards (class)** button. Parents and students get **Progress card — View / Print**
+on their Marks page, and staff get the same button on the student profile.
+
 ### Who can see what (enforced in the database by RLS)
 
 | | Admin | Teacher | Committee | Parent | Student |
@@ -264,6 +274,7 @@ src/
     Committee.jsx, Login.jsx
 supabase/schema.sql       database, security rules, receipt numbers, photo bucket (sections 1–9)
 supabase/upgrade_005_academic_suite.sql   upgrade for an existing database
+supabase/upgrade_006_periods_12.sql       allow 12 periods (after upgrade 005)
 supabase/functions/admin-users/   Edge Function: create login, reset password, remove login
 scripts/seed.mjs          loads the sample data into Supabase
 ```
