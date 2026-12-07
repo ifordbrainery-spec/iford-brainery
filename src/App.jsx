@@ -20,6 +20,8 @@ import { Points } from './pages/admin/Points.jsx';
 import { MyPoints } from './pages/shared/MyPoints.jsx';
 import { Timetable } from './pages/shared/Timetable.jsx';
 import { FestAdmin, FestLive, useFestLive } from './pages/fest/Fest.jsx';
+import { Teachers } from './pages/admin/Teachers.jsx';
+import { UsersService } from './services/usersService.js';
 import { NoticeBoard, StudyMaterials } from './pages/shared/ClassBoard.jsx';
 import { CommitteeNotices, CommitteeOverview, CommitteeRanking } from './pages/committee/Overview.jsx';
 import { NotificationBell, useBrowserAlerts } from './components/Notifications.jsx';
@@ -41,7 +43,7 @@ const REMOTE = DataService.mode === 'supabase';
 
 // Sidebar / tab bar per portal: [page id, icon, label key]
 export const NAV = {
-  admin: [['dash', 'home', 'n_dash'], ['students', 'users', 'n_students'], ['att', 'calendar', 'n_att'], ['marks', 'chart', 'n_marks'], ['tt', 'table', 'n_tt'], ['points', 'trophy', 'n_points'], ['fees', 'wallet', 'n_fees'], ['posts', 'megaphone', 'n_posts'], ['fest', 'music', 'n_fest'], ['adm', 'userPlus', 'n_adm'], ['comm', 'landmark', 'n_comm_s'], ['users', 'userCog', 'n_users'], ['settings', 'settings', 'n_settings']],
+  admin: [['dash', 'home', 'n_dash'], ['students', 'users', 'n_students'], ['att', 'calendar', 'n_att'], ['marks', 'chart', 'n_marks'], ['tt', 'table', 'n_tt'], ['points', 'trophy', 'n_points'], ['fees', 'wallet', 'n_fees'], ['posts', 'megaphone', 'n_posts'], ['fest', 'music', 'n_fest'], ['adm', 'userPlus', 'n_adm'], ['comm', 'landmark', 'n_comm_s'], ['teachers', 'cap', 'n_teachers'], ['users', 'userCog', 'n_users'], ['settings', 'settings', 'n_settings']],
   parent: [['p_over', 'home', 'n_overview'], ['p_att', 'calendar', 'n_att'], ['p_marks', 'chart', 'n_pmarks'], ['p_notice', 'pin', 'n_notice'], ['p_tt', 'table', 'n_tt'], ['p_mat', 'book', 'n_mat'], ['p_points', 'trophy', 'n_ppoints'], ['p_fest', 'music', 'n_fest_live'], ['p_fees', 'wallet', 'n_pfees'], ['comm', 'landmark', 'n_comm_s'], ['apply', 'userPlus', 'n_apply']],
   committee: [['c_dash', 'home', 'n_overview_inst'], ['students', 'users', 'n_students'], ['fees', 'wallet', 'n_fees'], ['adm', 'userPlus', 'n_adm'], ['c_rank', 'trophy', 'n_points'], ['c_posts', 'megaphone', 'n_posts'], ['c_tt', 'table', 'n_tt'], ['c_fest', 'music', 'n_fest_live'], ['comm', 'landmark', 'n_comm_s']],
   student: [['s_dash', 'home', 'n_dash'], ['s_notice', 'pin', 'n_notice'], ['s_tt', 'table', 'n_tt'], ['s_mat', 'book', 'n_mat'], ['s_an', 'trend', 'n_analysis'], ['s_points', 'trophy', 'n_ppoints'], ['s_fest', 'music', 'n_fest_live'], ['s_att', 'calendar', 'n_att'], ['s_marks', 'chart', 'n_marks'], ['comm', 'landmark', 'n_comm_s']],
@@ -109,17 +111,51 @@ export function App() {
 }
 
 /* The portal UI: header, navigation, and the current page. */
+const VIEW_ROLES = ['admin', 'teacher', 'parent', 'student', 'committee'];
+
+// What one person may see: a teacher's assigned classes, or a parent/student account's children.
+function scopeState(state, { classes, sids }) {
+  if (!classes && !sids) return state;
+  return {
+    ...state,
+    classes: classes ? (state.classes || []).filter((c) => classes.includes(c.id)) : state.classes,
+    students: state.students.filter((s) => (!classes || classes.includes(s.cls)) && (!sids || sids.includes(s.id))),
+  };
+}
+const nonEmpty = (l) => (Array.isArray(l) && l.length ? l : null);
+
 function Shell({ initial, lang, setLang, fixedRole, profile, onSignOut }) {
-  const [state, rawDispatch] = useReducer(reducer, initial);
-  setSchool(state); // publish classes/subjects/fees/year/activities for this render (see lib/school.js)
-  const stateRef = useRef(state);
-  stateRef.current = state;
+  const [fullState, rawDispatch] = useReducer(reducer, initial);
+  const stateRef = useRef(fullState);
+  stateRef.current = fullState;
   const family = fixedRole === 'parent' || fixedRole === 'student';
   // Live updates from other devices (Supabase Realtime). Applied directly — not written back.
   useEffect(() => DataService.subscribe((a) => rawDispatch(a), { family }), []);
   useFestLive(rawDispatch, REMOTE); // SPARENZA scoreboard updates live
-  const [demoRole, setDemoRole] = useState(() => ls.get('mhib-role', 'admin'));
-  const role = fixedRole || demoRole;
+  // ── "View portal as" (admins only): preview the teacher / parent / student / committee portal without signing out.
+  // In the sample-data version everyone is the admin.
+  const realAdmin = !REMOTE || profile?.role === 'admin';
+  const [viewAs, setViewAs] = useState(() => {
+    const r = REMOTE ? 'admin' : ls.get('mhib-role', 'admin');
+    return { role: VIEW_ROLES.includes(r) ? r : 'admin', id: null };
+  });
+  const [accounts, setAccounts] = useState(null); // logins to pick from while previewing
+  useEffect(() => {
+    if (!realAdmin || viewAs.role === 'admin' || viewAs.role === 'committee' || accounts) return;
+    UsersService.list().then(setAccounts).catch(() => setAccounts([]));
+  }, [viewAs.role]); // eslint-disable-line react-hooks/exhaustive-deps
+  const viewRole = realAdmin ? viewAs.role : profile.role === 'teacher' ? 'teacher' : fixedRole; // admin|teacher|parent|student|committee
+  const previewing = realAdmin && viewRole !== 'admin';
+  const account = previewing && viewAs.id ? (accounts || []).find((u) => u.id === viewAs.id) || null : null;
+  const teacherProfile = viewRole === 'teacher' ? (realAdmin ? account : profile) : null;
+  const scope = {
+    classes: nonEmpty(teacherProfile?.assigned_classes),
+    subjects: nonEmpty(teacherProfile?.subjects),
+    sids: (viewRole === 'parent' || viewRole === 'student') && account ? nonEmpty(account.student_ids) : null,
+  };
+  const state = useMemo(() => scopeState(fullState, scope), [fullState, (scope.classes || []).join(), (scope.sids || []).join()]); // eslint-disable-line react-hooks/exhaustive-deps
+  setSchool(state); // publish classes/subjects/fees/year/activities for this render (see lib/school.js)
+  const role = viewRole === 'teacher' ? 'admin' : viewRole; // teachers use the staff portal (admin-only pages hidden)
   const [page, setPage] = useState(() => NAV[role][0][0]);
   const [sid, setSid] = useState(() => state.students[0]?.id);
   const [toastMsg, setToast] = useState(null);
@@ -137,7 +173,7 @@ function Shell({ initial, lang, setLang, fixedRole, profile, onSignOut }) {
     const h = setTimeout(() => DataService.save(state), 300);
     return () => clearTimeout(h);
   }, [state]);
-  useEffect(() => { if (!fixedRole) ls.set('mhib-role', demoRole); }, [demoRole]);
+  useEffect(() => { if (!REMOTE) ls.set('mhib-role', viewAs.role); }, [viewAs.role]);
 
   // Every change goes: prepare → (receipt no.) → reducer (instant UI) → DataService.apply (database).
   // On a database error the UI reloads from the server so it never shows unsaved data.
@@ -169,23 +205,31 @@ function Shell({ initial, lang, setLang, fixedRole, profile, onSignOut }) {
     return { byId, paid, days: [...dset].sort(), dayOf: (id, d) => days.byStudent[id]?.[d] || null, classDay: days.classDay, attStat, attPct: (id) => attStat(id).pct };
   }, [state]);
 
-  const canManage = !profile || profile.role === 'admin'; // committee editing is admin-only (matches RLS)
-  const me = profile?.full_name || profile?.email || (REMOTE ? null : { en: 'Class Teacher', ml: 'ക്ലാസ് ടീച്ചർ' }); // shown as "by" on points
+  const canManage = realAdmin && viewRole === 'admin'; // users, teachers, settings, committee editing: admins only (matches RLS)
+  const me = (previewing && teacherProfile?.full_name) || profile?.full_name || profile?.email || (REMOTE ? null : { en: 'Class Teacher', ml: 'ക്ലാസ് ടീച്ചർ' }); // shown as "by" on points
   const canEdit = role === 'admin'; // admin & teachers; committee/parents/students are read-only
-  const ctx = { state, dispatch, D, t, tx, lang, role, toast, canManage, canEdit, me };
+  const ctx = { state, dispatch, D, t, tx, lang, role, toast, canManage, canEdit, me, scope, viewRole };
   const familyView = role === 'parent' || role === 'student';
   const cur = D.byId[sid] ? sid : state.students[0]?.id;
   const bellSids = REMOTE ? state.students.map((s) => s.id) : cur ? [cur] : [];
-  const switchRole = (r) => { setDemoRole(r); setPage(NAV[r][0][0]); window.scrollTo(0, 0); };
+  const switchView = (r, id = null) => {
+    setViewAs({ role: r, id });
+    setPage(NAV[r === 'teacher' ? 'admin' : r][0][0]);
+    const acc = id && (accounts || []).find((u) => u.id === id);
+    if (acc?.student_ids?.length) setSid(acc.student_ids[0]);
+    window.scrollTo(0, 0);
+  };
+  const pickable = viewRole === 'teacher' ? (accounts || []).filter((u) => u.role === 'teacher')
+    : (viewRole === 'parent' || viewRole === 'student') ? (accounts || []).filter((u) => u.role === viewRole) : null;
   const go = (p) => { setPage(p); window.scrollTo(0, 0); };
   const nav = NAV[role]
-    .filter((n) => !['users', 'settings'].includes(n[0]) || canManage) // admins only
+    .filter((n) => !['users', 'settings', 'teachers'].includes(n[0]) || canManage) // admins only
     .filter((n) => !['p_fest', 's_fest'].includes(n[0]) || state.settings.fest_live); // fest tab only while the live switch is on
   const curNav = nav.find((n) => n[0] === page) || nav[0];
   const needsChild = (role === 'parent' || role === 'student') && !['comm', 'apply', 'p_fest', 's_fest'].includes(curNav[0]);
 
   const P = {
-    dash: <AdminDash go={go} />, students: <Students />, att: <Attendance />, marks: <Marks />, fees: <Fees />, posts: <Posts />, adm: <Admissions />, comm: <Committee />, users: <Users />, settings: <Settings />, points: <Points />, tt: <Timetable />, c_tt: <Timetable />, fest: <FestAdmin />, c_fest: <FestLive />, p_fest: <FestLive />, s_fest: <FestLive />,
+    dash: <AdminDash go={go} />, students: <Students />, att: <Attendance />, marks: <Marks />, fees: <Fees />, posts: <Posts />, adm: <Admissions />, comm: <Committee />, users: <Users />, teachers: <Teachers />, settings: <Settings />, points: <Points />, tt: <Timetable />, c_tt: <Timetable />, fest: <FestAdmin />, c_fest: <FestLive />, p_fest: <FestLive />, s_fest: <FestLive />,
     p_notice: <NoticeBoard sid={cur} />, s_notice: <NoticeBoard sid={cur} />, p_tt: <Timetable sid={cur} key={'tt' + cur} />, s_tt: <Timetable sid={cur} key={'tt' + cur} />, p_mat: <StudyMaterials sid={cur} />, s_mat: <StudyMaterials sid={cur} />,
     p_points: <MyPoints sid={cur} />, s_points: <MyPoints sid={cur} />,
     c_dash: <CommitteeOverview go={go} />, c_rank: <CommitteeRanking />, c_posts: <CommitteeNotices />,
@@ -215,7 +259,9 @@ function Shell({ initial, lang, setLang, fixedRole, profile, onSignOut }) {
     </button>
   );
 
-  const roleLabel = profile?.role === 'teacher' ? t('r_teacher') : t('r_' + role);
+  const roleLabel = viewRole === 'teacher' ? t('r_teacher') : viewRole === 'admin' && REMOTE ? t('r_admin_only') : t('r_' + role);
+  const viewName = (u) => `${u.full_name || u.email}${u.role === 'teacher' && u.assigned_classes?.length ? ` (${u.assigned_classes.map((c) => t('cls' + c)).join(', ')})` : ''}`;
+  const viewOpts = [['admin', t('view_admin')], ['teacher', t('r_teacher')], ['parent', t('r_parent')], ['student', t('r_student')], ['committee', t('r_committee')]];
 
   return (
     <Ctx.Provider value={ctx}>
@@ -232,18 +278,34 @@ function Shell({ initial, lang, setLang, fixedRole, profile, onSignOut }) {
           <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full">
             {familyView && <NotificationBell sids={bellSids} />}
             <LangToggle lang={lang} setLang={setLang} />
-            {fixedRole ? (
+            {realAdmin && (
+              <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full">
+                <span className="text-xs font-bold text-slate-500 whitespace-nowrap">{t('view_as')}</span>
+                <Seg val={viewRole} on={(r) => switchView(r)} opts={viewOpts} />
+                {pickable && (
+                  <select className="fld !w-auto !min-h-[40px] !py-1.5 text-sm max-w-[15rem]" aria-label={t('view_as_account')} value={viewAs.id || ''} onChange={(e) => switchView(viewRole, e.target.value || null)}>
+                    <option value="">{viewRole === 'teacher' ? t('any_teacher') : t('any_account')}</option>
+                    {pickable.map((u) => <option key={u.id} value={u.id}>{viewName(u)}</option>)}
+                  </select>
+                )}
+              </div>
+            )}
+            {REMOTE && (
               <div className="flex items-center gap-2">
                 <span className="text-sm font-semibold text-slate-600 px-2">{profile?.full_name || roleLabel}</span>
                 <button onClick={() => setPwOpen(true)} aria-label={t('change_pw')} title={t('change_pw')} className="w-10 h-10 grid place-items-center rounded-xl ring-1 ring-slate-200 text-navy-700 hover:bg-slate-50"><Icon n="key" s={16} /></button>
                 <button onClick={onSignOut} className="inline-flex items-center gap-1.5 rounded-xl ring-1 ring-slate-200 px-3 min-h-[40px] text-sm font-semibold text-navy-700 hover:bg-slate-50"><Icon n="logout" s={15} />{t('sign_out')}</button>
               </div>
-            ) : (
-              <Seg val={role} on={switchRole} opts={[['admin', t('r_admin')], ['parent', t('r_parent')], ['student', t('r_student')], ['committee', t('r_committee')]]} />
             )}
           </div>
         </div>
       </header>
+      {previewing && (
+        <button onClick={() => switchView('admin')} className="w-full bg-amber-400 hover:bg-amber-300 text-amber-950 text-sm font-semibold px-4 py-2.5 flex items-center justify-center gap-2 text-center">
+          <Icon n="eye" s={16} />
+          <span>{t('previewing_as').replace('{role}', t(viewRole === 'admin' ? 'r_admin' : 'r_' + viewRole) + (account ? ` · ${account.full_name || account.email}` : ''))} — <u>{t('return_admin')}</u></span>
+        </button>
+      )}
       <nav className="lg:hidden sticky top-0 z-40 bg-white/95 backdrop-blur border-b border-slate-200/80 flex gap-2 overflow-x-auto noscroll px-4 py-2.5">{nav.map((n) => NavBtn(n, true))}</nav>
 
       <div className="max-w-[1440px] mx-auto flex">

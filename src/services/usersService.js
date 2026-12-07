@@ -21,11 +21,12 @@ export function generatePassword() {
 export const validEmail = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e.trim());
 
 /* ---------------- demo ---------------- */
-const KEY = 'mhib-users-v1';
+const KEY = 'mhib-users-v2';
 const DEMO = [
   { id: 'u-office', email: 'office@iford.example', role: 'admin', full_name: 'Office Admin', student_ids: [] },
-  { id: 'u-rasheed', email: 'rasheed@iford.example', role: 'teacher', full_name: 'Rasheed Master', student_ids: [] },
-  { id: 'u-sajna', email: 'sajna@iford.example', role: 'teacher', full_name: 'Sajna Teacher', student_ids: [] },
+  { id: 'u-rasheed', email: 'rasheed@iford.example', role: 'teacher', full_name: 'Rasheed Master', student_ids: [], phone: '9847012345', assigned_classes: ['9'], subjects: ['mat', 'sci'] },
+  { id: 'u-sajna', email: 'sajna@iford.example', role: 'teacher', full_name: 'Sajna Teacher', student_ids: [], phone: '9946023456', assigned_classes: ['7'], subjects: [] },
+  { id: 'u-faisal', email: 'faisal@iford.example', role: 'teacher', full_name: 'Ustad Faisal', student_ids: [], phone: '', assigned_classes: [], subjects: ['ara'] },
   { id: 'u-p1', email: 'ashraf.parent@example.com', role: 'parent', full_name: 'Ashraf', student_ids: ['s0', 's30'] },
   { id: 'u-p2', email: 'basheer.parent@example.com', role: 'parent', full_name: 'Basheer', student_ids: ['s5'] },
   { id: 'u-s1', email: 'shamil.k@example.com', role: 'student', full_name: 'Muhammed Shamil K', student_ids: ['s0'] },
@@ -40,12 +41,17 @@ const LocalUsers = {
   async create(u) {
     const all = readDemo();
     if (all.some((x) => x.email.toLowerCase() === u.email.toLowerCase())) throw new Error('A user with this email already exists');
-    const row = { id: 'u-' + Math.random().toString(36).slice(2, 9), email: u.email.trim(), role: u.role, full_name: u.full_name, student_ids: u.student_ids };
+    const row = { id: 'u-' + Math.random().toString(36).slice(2, 9), email: u.email.trim(), role: u.role, full_name: u.full_name, student_ids: u.student_ids || [], phone: u.phone || '', assigned_classes: u.assigned_classes || [], subjects: u.subjects || [] };
     writeDemo([...all, row]);
     return row;
   },
   async update(id, patch) { writeDemo(readDemo().map((x) => (x.id === id ? { ...x, ...patch } : x))); },
   async setPassword() {},
+  async setEmail(id, email) {
+    const all = readDemo();
+    if (all.some((x) => x.id !== id && x.email.toLowerCase() === email.trim().toLowerCase())) throw new Error('A user with this email already exists');
+    writeDemo(all.map((x) => (x.id === id ? { ...x, email: email.trim() } : x)));
+  },
   async remove(id) { writeDemo(readDemo().filter((x) => x.id !== id)); },
 };
 
@@ -76,6 +82,7 @@ const RemoteUsers = {
     if (error) throw error;
   },
   async setPassword(id, password) { return callFn({ action: 'set_password', id, password }); },
+  async setEmail(id, email) { return callFn({ action: 'set_email', id, email: email.trim() }); },
   async remove(id) { return callFn({ action: 'delete', id }); },
 };
 

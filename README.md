@@ -212,6 +212,29 @@ New tables: `exams`, `exam_subjects`, `timetable`. New columns: `posts.link` and
 New settings: `academic_year`, `attendance_mode`, `periods`. Attendance now allows period 0 (the whole
 day) and status `E` (leave), and `marks.exam_id` now references `exams`.
 
+### Upgrade 008 — Teachers page & "View portal as"
+
+**Teachers** (admin menu):
+- Add, edit and remove teacher logins: name, phone, login email, password, assigned classes and subjects.
+  - **Add:** creates the real login (role `teacher`) straight away. A share-login card with copy/WhatsApp follows.
+  - **Edit:** can change the login email or set a new password.
+  - **Remove:** deletes the login.
+- **Assigned classes/subjects** (empty means all):
+  - The teacher sees only those classes everywhere: students, attendance, marks, timetable and fees.
+  - In Marks, other subjects' boxes are read-only.
+  - The database enforces this for **attendance and marks**: a teacher can't save them for other classes or subjects even outside the app.
+  - Other staff pages (fees, homework, points, fest) still follow the normal staff rules.
+
+**View portal as** (header, admins only):
+- Switch between **Admin · Teacher · Parent · Student · Committee Member**, optionally picking a specific account. For example, *Rasheed Master* shows exactly his classes and subjects, and *Ashraf* (a parent account) shows only his children.
+- You see that role's menu, pages and read-only rules. An amber bar says **Previewing as …** — tap it to return to Admin. Nothing signs you out.
+- Note: anything you change while previewing is saved with *your* admin account.
+
+**Existing database?**
+1. Run `supabase/upgrade_008_teachers.sql` once. It is safe to run twice. It adds the columns `profiles.phone`, `assigned_classes` and `subjects`, the attendance/marks rules, and the grants.
+2. Redeploy the Edge Function: `supabase functions deploy admin-users` (new: teacher fields and changing a login email).
+3. A fresh `schema.sql` already includes this as section 12.
+
 ### App icon & branding
 
 The official logo appears in several places:
@@ -352,6 +375,7 @@ supabase/schema.sql       database, security rules, receipt numbers, photo bucke
 supabase/upgrade_005_academic_suite.sql   upgrade for an existing database
 supabase/upgrade_006_sparenza_fest.sql    SPARENZA fest module (after upgrade 004)
 supabase/upgrade_007_class_periods.sql    class-wise period timings, 12 periods (after upgrade 005)
+supabase/upgrade_008_teachers.sql         teachers: phone, classes, subjects (+ redeploy admin-users)
 supabase/functions/admin-users/   Edge Function: create login, reset password, remove login
 scripts/seed.mjs          loads the sample data into Supabase
 ```

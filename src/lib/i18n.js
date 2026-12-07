@@ -395,7 +395,22 @@ export const T = {
   updated_at: ["പുതുക്കിയത് {x}", "updated {x}"], programs_done: ["{b} ഇനങ്ങളിൽ {a} എണ്ണത്തിന്റെ ഫലം വന്നു", "{a} of {b} programs completed"],
   public_fest_btn: ["സ്പരൻസ ലൈവ് സ്കോർബോർഡ് & ഫലങ്ങൾ", "SPARENZA Live Scoreboard & Results"],
   leading_team: ["{team} മുന്നിൽ — {n} പോയിന്റ്", "{team} leads with {n} pts"], view_scoreboard: ["സ്കോർബോർഡ്", "Scoreboard"],
-  tap_confirm: ["ഉറപ്പാണോ?", "Sure?"]
+  tap_confirm: ["ഉറപ്പാണോ?", "Sure?"],
+  // ---- teachers & view-as ----
+  n_teachers: ["അധ്യാപകർ", "Teachers"], add_teacher: ["അധ്യാപകനെ ചേർക്കുക", "Add teacher"], edit_teacher: ["അധ്യാപകനെ തിരുത്തുക", "Edit teacher"],
+  delete_teacher: ["അധ്യാപകനെ ഒഴിവാക്കുക (ലോഗിനും)", "Remove teacher (and their login)"], teachers_word: ["അധ്യാപകർ", "teachers"],
+  teachers_intro: ["അധ്യാപകരുടെ ലോഗിൻ, ഫോൺ, ക്ലാസുകൾ, വിഷയങ്ങൾ. ചേർത്ത ഉടൻ അവർക്ക് ലോഗിൻ ചെയ്യാം; നൽകിയ ക്ലാസുകളും വിഷയങ്ങളും മാത്രം കാണും.", "Teacher logins with phone, classes and subjects. They can sign in right away and see only the classes and subjects given here."],
+  search_teacher: ["പേര്, ഇമെയിൽ, ഫോൺ", "Search name, email or phone"], login_id_email: ["ലോഗിൻ ഐഡി (ഇമെയിൽ)", "Login ID (email)"],
+  new_password_opt: ["പുതിയ പാസ്‌വേഡ് (ഐച്ഛികം)", "New password (optional)"], keep_password: ["ശൂന്യമെങ്കിൽ പഴയത് തുടരും", "Leave empty to keep the current one"],
+  assigned_classes: ["ചുമതലയുള്ള ക്ലാസുകൾ", "Assigned classes"],
+  all_classes: ["എല്ലാ ക്ലാസുകളും", "All classes"], all_subjects: ["എല്ലാ വിഷയങ്ങളും", "All subjects"],
+  teacher_scope_help: ["തിരഞ്ഞെടുത്തില്ലെങ്കിൽ എല്ലാ ക്ലാസുകളും വിഷയങ്ങളും. തിരഞ്ഞെടുത്താൽ ആ ക്ലാസുകളിലെ കുട്ടികളെ മാത്രം കാണും; ഹാജരും മാർക്കും അവയ്ക്ക് മാത്രം ചേർക്കാം.", "Nothing selected = all classes / all subjects. When selected, the teacher sees only those classes, and can save attendance and marks only for them."],
+  phone_invalid_any: ["ശരിയായ ഫോൺ നമ്പർ നൽകുക", "Enter a valid phone number"], saving: ["സേവ് ചെയ്യുന്നു…", "Saving…"],
+  not_your_subject: ["ഈ വിഷയം നിങ്ങൾക്ക് നൽകിയിട്ടില്ല", "This subject isn’t assigned to you"],
+  view_as: ["പോർട്ടൽ കാണുക:", "View portal as:"], view_admin: ["അഡ്മിൻ", "Admin"], view_as_account: ["ഏത് അക്കൗണ്ട്", "Which account"],
+  any_teacher: ["ഏതെങ്കിലും അധ്യാപകൻ (എല്ലാ ക്ലാസും)", "Any teacher (all classes)"], any_account: ["എല്ലാ കുട്ടികളും", "Any (all students)"],
+  previewing_as: ["{role} ആയി കാണുന്നു", "Previewing as {role}"], return_admin: ["അഡ്മിനിലേക്ക് മടങ്ങാൻ ഇവിടെ അമർത്തുക", "Click here to return to Admin"],
+  r_admin_only: ["അഡ്മിൻ", "Admin"],
 };
 
 // Translator. Also resolves the admin-managed names: "cls<id>" → class name, "sub_<id>" → subject

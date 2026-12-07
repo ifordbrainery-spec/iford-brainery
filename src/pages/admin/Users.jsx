@@ -245,7 +245,7 @@ function PasswordModal({ user, onClose, onDone }) {
   );
 }
 
-function CredentialsModal({ creds, onClose }) {
+export function CredentialsModal({ creds, onClose }) {
   const { t, lang, toast } = useApp();
   const site = window.location.origin;
   const text = lang === 'ml'

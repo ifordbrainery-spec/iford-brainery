@@ -11,7 +11,8 @@ import { TODAY, clamp } from '../../lib/utils.js';
 import { examRows, examSubjects, subjAvg } from '../../store/selectors.js';
 
 export function Marks() {
-  const { state, dispatch, t, tx, canEdit } = useApp();
+  const { state, dispatch, t, tx, canEdit, scope } = useApp();
+  const mine = (sub) => !scope?.subjects || scope.subjects.includes(sub); // a teacher's own subjects (empty = all)
   const f = useFmt();
   const list = exams();
   const [cls, setCls] = useState(() => firstClass(state.students));
@@ -87,7 +88,7 @@ export function Marks() {
                     const low = v != null && v !== '' && v / max < 0.4;
                     return (
                       <td key={k} className="px-1.5 py-1.5 text-center">
-                        <input type="number" inputMode="numeric" min="0" max={max} value={v ?? ''} disabled={!canEdit} aria-label={`${tx(r.s.name)} — ${t('sub_' + k)}`}
+                        <input type="number" inputMode="numeric" min="0" max={max} value={v ?? ''} disabled={!canEdit || !mine(k)} title={canEdit && !mine(k) ? t('not_your_subject') : undefined} aria-label={`${tx(r.s.name)} — ${t('sub_' + k)}`}
                           onChange={(ev) => { const x = ev.target.value; dispatch({ type: 'MARK', exam: ex, sid: r.s.id, sub: k, val: x === '' ? '' : clamp(Math.round(+x), 0, max) }); }}
                           className={'w-16 h-10 text-center rounded-lg border tabular-nums disabled:bg-slate-50 ' + (low ? 'border-rose-300 bg-rose-50 text-rose-700' : 'border-slate-200')} />
                       </td>
