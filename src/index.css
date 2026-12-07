@@ -34,13 +34,14 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
 
-/* Progress card printing: only the card overlay is printed, one card per A4 page */
+/* Progress card & fest result sheet printing: only the overlay is printed, one card per A4 page */
 @media print {
   #root { display: none !important; }
   .print-overlay { position: static !important; overflow: visible !important; background: #fff !important; padding: 0 !important; }
   .no-print { display: none !important; }
   .pc-card { box-shadow: none !important; border-radius: 0 !important; margin: 0 auto !important; padding: 0 !important; break-after: page; }
   .pc-card:last-child { break-after: auto; }
+  .pc-avoid { break-inside: avoid; }
   body { background: #fff !important; }
 }
 @page { size: A4; margin: 12mm; }

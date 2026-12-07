@@ -4,6 +4,34 @@ import { admissionYear } from '../lib/school.js';
 import { makeSeed } from '../data/sampleData.js';
 import { uid } from '../lib/utils.js';
 import { notifyFor } from './notify.js';
+import { emptyFest } from '../lib/fest.js';
+
+// replace-or-add by id
+const upsert = (list, items) => { const ids = new Set(items.map((x) => x.id)); return [...(list || []).filter((x) => !ids.has(x.id)), ...items]; };
+
+// SPARENZA fest actions (see lib/fest.js for the data shape)
+function festReducer(f, a) {
+  switch (a.type) {
+    case 'FEST_ED_SAVE': return { ...f, editions: upsert(f.editions, [a.e]) };
+    case 'FEST_ED_DEL': {
+      const progs = new Set(f.programs.filter((p) => p.ed === a.id).map((p) => p.id));
+      const keep = (x) => x.ed !== a.id;
+      return { editions: f.editions.filter((e) => e.id !== a.id), teams: f.teams.filter(keep), cats: f.cats.filter(keep), programs: f.programs.filter(keep), parts: f.parts.filter(keep), entries: f.entries.filter((e) => !progs.has(e.prog)), results: f.results.filter((r) => !progs.has(r.prog)) };
+    }
+    case 'FEST_TEAM_SAVE': return { ...f, teams: upsert(f.teams, [a.t]) };
+    case 'FEST_TEAM_DEL': return { ...f, teams: f.teams.filter((x) => x.id !== a.id) };
+    case 'FEST_CAT_SAVE': return { ...f, cats: upsert(f.cats, [a.c]) };
+    case 'FEST_CAT_DEL': return { ...f, cats: f.cats.filter((x) => x.id !== a.id) };
+    case 'FEST_PROG_SAVE': return { ...f, programs: upsert(f.programs, a.list) };
+    case 'FEST_PROG_DEL': return { ...f, programs: f.programs.filter((x) => x.id !== a.id), entries: f.entries.filter((e) => e.prog !== a.id), results: f.results.filter((r) => r.prog !== a.id) };
+    case 'FEST_PART_SAVE': return { ...f, parts: upsert(f.parts, a.list) };
+    case 'FEST_PART_DEL': return { ...f, parts: f.parts.filter((x) => x.id !== a.id), entries: f.entries.filter((e) => e.part !== a.id), results: f.results.filter((r) => r.part !== a.id) };
+    case 'FEST_ENTRY_SET': return { ...f, entries: [...f.entries.filter((e) => e.prog !== a.prog), ...a.parts.map((part) => ({ prog: a.prog, part }))] };
+    case 'FEST_RESULT_SET': return { ...f, results: [...f.results.filter((r) => r.prog !== a.prog), ...a.results] };
+    case 'FEST_RESULT_DEL': return { ...f, results: f.results.filter((r) => r.prog !== a.prog) };
+    default: return f;
+  }
+}
 
 function baseReducer(s, a) {
   switch (a.type) {
@@ -164,10 +192,14 @@ export function reducer(s, a) {
       };
       break;
     }
+    case 'FEST_LOAD': // fresh fest data (Supabase Realtime)
+      n = { ...s, fest: a.fest };
+      break;
     case 'NOTIF_DEL':
       n = { ...s, notifications: s.notifications.filter((x) => x.id !== a.id) };
       break;
     default:
+      if (a.type.startsWith('FEST_')) { n = { ...s, fest: festReducer(s.fest || emptyFest(), a) }; break; }
       n = baseReducer(s, a);
   }
   return n !== s && s.notifyLocally ? notifyFor(s, n, a) : n;

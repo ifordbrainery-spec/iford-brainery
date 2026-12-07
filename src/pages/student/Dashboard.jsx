@@ -1,12 +1,13 @@
 import { PostList, postsFor } from '../../components/PostList.jsx';
 import { periodTime } from '../../lib/school.js';
+import { FestBanner } from '../fest/FestBanner.jsx';
 import { Avatar, Badge, Card, Empty, H, Meter, SBadge, Stat } from '../../components/ui.jsx';
 import { useApp, useFmt } from '../../context.js';
 import { timetable } from '../../data/constants.js';
 import { TODAY, addDays } from '../../lib/utils.js';
 import { dayStat, examRows, examsWith, lastExamOf } from '../../store/selectors.js';
 
-export function StudentDash({ sid }) {
+export function StudentDash({ sid, go }) {
   const { state, D, t, tx, lang } = useApp();
   const f = useFmt();
   const s = D.byId[sid];
@@ -27,6 +28,7 @@ export function StudentDash({ sid }) {
           <div className="text-navy-100 text-sm">{f.wd(TODAY)}, {f.d(TODAY)} · {t("cls" + s.cls)}</div>
         </div>
       </div>
+      <FestBanner onOpen={() => go?.('s_fest')} />
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <Stat icon="calendar" label={t("att_pct")} value={a.pct == null ? "—" : a.pct + "%"}>
           <div className="mt-3"><Meter pct={a.pct} color="#059669" /></div>

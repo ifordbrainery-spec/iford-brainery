@@ -13,7 +13,7 @@
 import { supabase } from './supabaseClient.js';
 import { makeSeed } from '../data/sampleData.js';
 
-const KEY = 'mhib-proto-v8';
+const KEY = 'mhib-proto-v9';
 
 const LocalService = {
   mode: 'local',
@@ -22,7 +22,7 @@ const LocalService = {
       const raw = localStorage.getItem(KEY);
       if (raw) {
         const o = JSON.parse(raw);
-        if (o && o.v === 8) return o;
+        if (o && o.v === 9) return o;
       }
     } catch (e) { /* storage unavailable */ }
     return makeSeed();
@@ -36,6 +36,8 @@ const LocalService = {
   },
   subscribe() { return () => {}; },
   async loadPublic() { return this.load(); },
+  async loadFest() { return (await this.load()).fest; },
+  subscribeFest() { return () => {}; },
 };
 
 /* ---------------- Supabase ---------------- */
@@ -74,6 +76,28 @@ const pointFromRow = (r) => ({ id: r.id, sid: r.student_id, delta: r.delta, cat:
 const notifFromRow = (r) => ({ id: r.id, sid: r.student_id, kind: r.kind, data: r.data, at: r.created_at, key: r.dedupe_key });
 const pcatFromRow = (r) => ({ id: r.id, title: r.title, group: r.group_name, points: r.default_points, sort: r.sort });
 const pcatRow = (c) => ({ id: c.id, title: c.title, group_name: c.group || null, default_points: c.points, sort: c.sort ?? null });
+// ── SPARENZA fest rows ⇄ app objects ──
+const FEST_TABLES = ['fest_editions', 'fest_teams', 'fest_categories', 'fest_programs', 'fest_participants', 'fest_entries', 'fest_results'];
+const festEdRow = (e) => ({ id: e.id, name: e.name, year: e.year || null, start_date: e.start || null, end_date: e.end || null, rules: e.rules || null });
+const festTeamRow = (t) => ({ id: t.id, edition_id: t.ed, name: t.name, color: t.color || null, captain: t.captain || null, sort: t.sort ?? null });
+const festCatRow = (c) => ({ id: c.id, edition_id: c.ed, name: c.name, sort: c.sort ?? null });
+const festProgRow = (p) => ({ id: p.id, edition_id: p.ed, name: p.name, category_id: p.cat, stage: p.stage, kind: p.kind, max_per_team: p.max, sort: p.sort ?? null });
+const festPartRow = (p) => ({ id: p.id, edition_id: p.ed, chest_no: String(p.chest), team_id: p.team, category_id: p.cat || null, student_id: p.sid || null, name: p.name, class: p.cls || null });
+const festResRow = (r) => ({ id: r.id, program_id: r.prog, position: r.pos || null, grade: r.grade || null, participant_id: r.part || null, team_id: r.team });
+function festFromRows([eds, teams, cats, progs, parts, entries, results]) {
+  return {
+    editions: eds.map((r) => ({ id: r.id, name: r.name, year: r.year, start: r.start_date, end: r.end_date, rules: r.rules })),
+    teams: teams.map((r) => ({ id: r.id, ed: r.edition_id, name: r.name, color: r.color, captain: r.captain, sort: r.sort })),
+    cats: cats.map((r) => ({ id: r.id, ed: r.edition_id, name: r.name, sort: r.sort })),
+    programs: progs.map((r) => ({ id: r.id, ed: r.edition_id, name: r.name, cat: r.category_id, stage: r.stage, kind: r.kind, max: r.max_per_team, sort: r.sort })),
+    parts: parts.map((r) => ({ id: r.id, ed: r.edition_id, chest: r.chest_no, team: r.team_id, cat: r.category_id, sid: r.student_id, name: r.name, cls: r.class })),
+    entries: entries.map((r) => ({ prog: r.program_id, part: r.participant_id })),
+    results: results.map((r) => ({ id: r.id, prog: r.program_id, pos: r.position, grade: r.grade, part: r.participant_id, team: r.team_id })),
+  };
+}
+// fest tables are readable by everyone only while the live scoreboard is on; a refused read just means "nothing to show"
+const loadFest = async () => festFromRows(await Promise.all(FEST_TABLES.map((t) => fetchAll(t).catch(() => []))));
+
 const memberRow = (m) => ({ id: m.id, role: m.role, name: m.name, phone: m.phone, photo: m.photo, msg: m.msg });
 
 // Upload a data: URL picked in the browser to the public "photos" bucket.
@@ -100,6 +124,7 @@ const SupabaseService = {
       fetchAll('classes'), fetchAll('app_settings'), fetchAll('point_categories'),
       fetchAll('exams'), fetchAll('exam_subjects'), fetchAll('timetable'),
     ]);
+    const fest = await loadFest();
     const att = {};
     attendance.forEach((r) => { (att[`${r.date}|${r.class}|${r.period}`] ||= {})[r.student_id] = r.status; });
     const mk = {};
@@ -142,6 +167,7 @@ const SupabaseService = {
         return { id: r.id, name: r.name, date: r.start_date, end: r.end_date, year: r.academic_year, max: r.default_max, sort: r.sort, subjects };
       }),
       timetable: ttRows.map((r) => ({ cls: r.class, wd: r.weekday, p: r.period, sub: r.subject, teacher: r.teacher })),
+      fest,
       private: Object.fromEntries(privRows.map((r) => [r.student_id, { aadhaar: r.aadhaar || '', medical: r.medical_notes || '' }])),
     };
   },
@@ -156,6 +182,20 @@ const SupabaseService = {
       settings: Object.fromEntries((st.data || []).map((r) => [r.key, r.value])),
       pointCats: [],
     };
+  },
+
+  // SPARENZA: all fest tables (the public page re-reads them when something changes)
+  loadFest,
+
+  // live fest updates for the public page / portals: calls onChange() after any fest table changes
+  subscribeFest(onChange) {
+    let timer = null;
+    const ch = supabase.channel('fest-' + Math.random().toString(36).slice(2));
+    FEST_TABLES.forEach((table) => ch.on('postgres_changes', { event: '*', schema: 'public', table }, () => {
+      clearTimeout(timer); timer = setTimeout(onChange, 400);
+    }));
+    ch.subscribe();
+    return () => { clearTimeout(timer); supabase.removeChannel(ch); };
   },
 
   async leaderboard(from, to) {
@@ -276,6 +316,37 @@ async function writeAction(a) {
       if (error) throw error;
       return undefined;
     }
+    // ── SPARENZA fest ──
+    case 'FEST_ED_SAVE':
+      return check(await db.from('fest_editions').upsert(festEdRow(a.e)));
+    case 'FEST_ED_DEL':
+      return check(await db.from('fest_editions').delete().eq('id', a.id)); // teams, programs, participants, results go with it (cascade)
+    case 'FEST_TEAM_SAVE':
+      return check(await db.from('fest_teams').upsert(festTeamRow(a.t)));
+    case 'FEST_TEAM_DEL':
+      return check(await db.from('fest_teams').delete().eq('id', a.id));
+    case 'FEST_CAT_SAVE':
+      return check(await db.from('fest_categories').upsert(festCatRow(a.c)));
+    case 'FEST_CAT_DEL':
+      return check(await db.from('fest_categories').delete().eq('id', a.id));
+    case 'FEST_PROG_SAVE':
+      for (let i = 0; i < a.list.length; i += 500) check(await db.from('fest_programs').upsert(a.list.slice(i, i + 500).map(festProgRow)));
+      return undefined;
+    case 'FEST_PROG_DEL':
+      return check(await db.from('fest_programs').delete().eq('id', a.id));
+    case 'FEST_PART_SAVE':
+      for (let i = 0; i < a.list.length; i += 500) check(await db.from('fest_participants').upsert(a.list.slice(i, i + 500).map(festPartRow)));
+      return undefined;
+    case 'FEST_PART_DEL':
+      return check(await db.from('fest_participants').delete().eq('id', a.id));
+    case 'FEST_ENTRY_SET':
+      check(await db.from('fest_entries').delete().eq('program_id', a.prog));
+      return a.parts.length ? check(await db.from('fest_entries').insert(a.parts.map((p) => ({ program_id: a.prog, participant_id: p })))) : undefined;
+    case 'FEST_RESULT_SET':
+      check(await db.from('fest_results').delete().eq('program_id', a.prog));
+      return a.results.length ? check(await db.from('fest_results').insert(a.results.map(festResRow))) : undefined;
+    case 'FEST_RESULT_DEL':
+      return check(await db.from('fest_results').delete().eq('program_id', a.prog));
     case 'POST_PIN':
       return check(await db.from('posts').update({ pinned: a.pinned }).eq('id', a.id));
     case 'POINT_ADD':

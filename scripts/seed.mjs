@@ -35,6 +35,8 @@ if (force) {
     const { error } = await db.from(t).delete().not('created_at', 'is', null);
     if (error) throw new Error(`clear ${t}: ${error.message}`);
   }
+  const { error: feErr } = await db.from('fest_editions').delete().neq('id', ''); // teams, programs, participants, results go with it
+  if (feErr) throw new Error(`clear fest: ${feErr.message}`);
   const { error: ttErr } = await db.from('timetable').delete().neq('class', '');
   if (ttErr) throw new Error(`clear timetable: ${ttErr.message}`);
 }
@@ -80,6 +82,17 @@ await insert('marks', mk);
 await insert('payments', s.payments.map((p) => ({ receipt_no: p.no, student_id: p.sid, category: p.cat || 'tuition', month: p.month, amount: p.amount, paid_on: p.date, mode: p.mode })));
 await insert('points', s.points.map((p) => ({ id: p.id, student_id: p.sid, delta: p.delta, category: p.cat, title: p.title || null, reason: p.reason, date: p.date, author: p.by })));
 await insert('remarks', s.remarks.map((r) => ({ id: r.id, student_id: r.sid, author: r.by, date: r.date, text: r.text })));
+// SPARENZA fest (demo edition with teams, programs, chest numbers and results)
+{
+  const f = s.fest;
+  await insert('fest_editions', f.editions.map((e) => ({ id: e.id, name: e.name, year: e.year, start_date: e.start || null, end_date: e.end || null, rules: e.rules })));
+  await insert('fest_teams', f.teams.map((t) => ({ id: t.id, edition_id: t.ed, name: t.name, color: t.color, captain: t.captain || null, sort: t.sort })));
+  await insert('fest_categories', f.cats.map((c) => ({ id: c.id, edition_id: c.ed, name: c.name, sort: c.sort })));
+  await insert('fest_programs', f.programs.map((p) => ({ id: p.id, edition_id: p.ed, name: p.name, category_id: p.cat, stage: p.stage, kind: p.kind, max_per_team: p.max, sort: p.sort })));
+  await insert('fest_participants', f.parts.map((p) => ({ id: p.id, edition_id: p.ed, chest_no: p.chest, team_id: p.team, category_id: p.cat || null, student_id: p.sid || null, name: p.name, class: p.cls || null })));
+  await insert('fest_entries', f.entries.map((e) => ({ program_id: e.prog, participant_id: e.part })));
+  await insert('fest_results', f.results.map((r) => ({ id: r.id, program_id: r.prog, position: r.pos, grade: r.grade, participant_id: r.part, team_id: r.team })));
+}
 const { error: qErr } = await db.rpc('sync_receipt_seq');
 if (qErr) throw qErr;
 console.log('Done.');

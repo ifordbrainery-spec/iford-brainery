@@ -1,4 +1,5 @@
 import { exams } from '../../lib/school.js';
+import { FestBanner } from '../fest/FestBanner.jsx';
 import { PostList, postsFor } from '../../components/PostList.jsx';
 import { Remarks } from '../../components/Remarks.jsx';
 import { Avatar, Card, Empty, H, Meter, SBadge, Stat } from '../../components/ui.jsx';
@@ -54,6 +55,7 @@ export function ParentOverview({ sid, go }) {
   return (
     <div className="space-y-4">
       <ChildHeader sid={sid} />
+      <FestBanner onOpen={() => go('p_fest')} />
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <Stat icon="calendar" label={t("att_pct")} value={a.pct == null ? "—" : a.pct + "%"} sub={`${t("absent")} ${a.A} · ${t("leave")} ${a.E} (${t("days_word")})`}>
           <div className="mt-3">

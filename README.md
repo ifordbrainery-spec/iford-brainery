@@ -212,6 +212,46 @@ New tables: `exams`, `exam_subjects`, `timetable`. New columns: `posts.link` and
 New settings: `academic_year`, `attendance_mode`, `periods`. Attendance now allows period 0 (the whole
 day) and status `E` (leave), and `marks.exam_id` now references `exams`.
 
+### Upgrade 006 — SPARENZA Fest management
+
+**SPARENZA Fest** in the admin menu has these tabs. Admins and teachers can add, edit and delete in every tab; the committee can only read.
+- **Editions & points**
+  - **Show SPARENZA Live Scoreboard** switch (the same switch is also in Settings).
+  - Fest editions (SPARENZA 2026, 2027 …). Create, edit, **Switch** (choose which edition is shown) and delete. A new edition can copy the teams, categories and point rules of the current one, so each year's data stays archived.
+  - Point rules for 1st/2nd/3rd and A/B/C grades, set separately for individual and group items. Changing them recalculates every score at once.
+- **Teams & categories**
+  - Teams: name (English/Malayalam), badge colour, captain/leader.
+  - Categories: Senior, Junior, General … (as many as you need).
+  - A team or category that is in use can't be deleted.
+- **Programs**
+  - Fields: name (English/Malayalam), category, stage/off-stage, individual/group, and the maximum per team.
+  - **Bulk add programs**: paste one name per line (`English | മലയാളം`, or two columns from Excel). Programs that already exist are skipped.
+  - Search, plus filters for category, stage/off-stage and pending/completed.
+  - The 👥 button registers each team's participants for that program. The maximum per team is enforced in the app and again in the database.
+- **Participants**
+  - Chest numbers for students or guests, in a team and category. The app suggests the next number in each team's block (101…, 201…) and won't allow duplicates.
+  - **Add a whole class** gives a full class chest numbers in one step, spread across the teams or all in one team.
+- **Results entry**
+  - Choose the 1st/2nd/3rd place winners (a participant, or a team for group items) and their grades. Ties and grade-only rows are allowed.
+  - **Publish**, edit, or delete a result; the scores update straight away.
+- **Live scoreboard**
+  - Team leaderboard cards and a bar chart, and points by category.
+  - **Kalaprathibha / Top scorers**: the best individual scorers in each category, counted from individual items only.
+  - Searchable results with filters for program, team, category and chest number.
+  - **Print scoreboard** and **Print results** produce A4 sheets.
+
+**Who can see the scoreboard:**
+- **While the live switch is on:** parents and students get a *SPARENZA Live* menu item and a banner on their dashboard. The public login page shows **SPARENZA Live Scoreboard & Results**, which needs no login and updates live.
+- **After you switch it off:** these disappear. The database then also stops sharing the fest tables with anyone except staff and the committee.
+
+**Existing database?**
+1. Run `supabase/upgrade_006_sparenza_fest.sql` once, after upgrades 001–004. It is safe to run twice.
+2. In Supabase → Database → Replication, check that the `fest_*` tables are in `supabase_realtime`. The script adds them when that publication exists.
+3. A fresh `schema.sql` already includes all of this (section 11).
+
+New tables: `fest_editions`, `fest_teams`, `fest_categories`, `fest_programs`, `fest_participants`, `fest_entries`, `fest_results`.
+New settings: `fest_live`, `fest_edition`. Teachers may change these two settings; every other setting stays admin-only.
+
 ### Upgrade 007 — class-wise period timings (up to 12 periods)
 
 *Settings → Period times* has a **Default (all classes)** schedule and a tab for each class.
@@ -246,6 +286,7 @@ on their Marks page, and staff get the same button on the student profile.
 | Homework & notices | edit | edit | read | read | read + tick done |
 | Exams setup & timetable | edit | edit | read | read | read |
 | Class promotion, academic year | edit | — | — | — | — |
+| SPARENZA fest (teams, programs, chest numbers, results) | edit | edit | read | read while live | read while live (public too) |
 | Points | add/delete | add/delete | read + leaderboard | own child + leaderboard totals | own + leaderboard totals |
 | Notifications | — | — | — | own children | own |
 | 2027 applications | all | all | read | can submit | — |
@@ -285,10 +326,12 @@ src/
     student/              Dashboard, Analysis
     committee/            Institution overview (read-only)
     shared/MyPoints.jsx   parent/student points & rank
+    fest/                 SPARENZA: setup, programs, participants, results, live scoreboard (lib/fest.js = scoring)
     shared/               Attendance calendar, Marks & progress card, Timetable, ClassBoard (notices / materials)
     Committee.jsx, Login.jsx
 supabase/schema.sql       database, security rules, receipt numbers, photo bucket (sections 1–9)
 supabase/upgrade_005_academic_suite.sql   upgrade for an existing database
+supabase/upgrade_006_sparenza_fest.sql    SPARENZA fest module (after upgrade 004)
 supabase/upgrade_007_class_periods.sql    class-wise period timings, 12 periods (after upgrade 005)
 supabase/functions/admin-users/   Edge Function: create login, reset password, remove login
 scripts/seed.mjs          loads the sample data into Supabase

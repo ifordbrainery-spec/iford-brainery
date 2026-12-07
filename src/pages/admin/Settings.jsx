@@ -9,6 +9,7 @@ import { useApp, useFmt } from '../../context.js';
 import { CURM, FEE_MONTHS } from '../../data/constants.js';
 import { MAX_PERIODS, classList, classOpts } from '../../lib/school.js';
 import { DEFAULT_PERIODS } from '../../data/constants.js';
+import { LiveSwitch } from '../fest/FestSetup.jsx';
 import { money } from '../../lib/utils.js';
 
 const slug = (v) => String(v || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 24);
@@ -517,6 +518,7 @@ export function Settings() {
   return (
     <div className="space-y-5">
       <p className="text-slate-500 -mt-3">{t('settings_intro')}</p>
+      <Card c="p-5"><H>{t('n_fest')}</H><LiveSwitch /></Card>
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-5 items-start">
         <div className="space-y-5"><AcademicSetup key={state.settings.academic_year} /><PeriodTimes /><AdmissionYear /><Classes /></div>
         <div className="space-y-5"><Promote /><Subjects /><FeeCategories /></div>

@@ -7,6 +7,7 @@ import { Ctx } from '../context.js';
 import { makeT, makeTx } from '../lib/i18n.js';
 import { DataService } from '../services/dataService.js';
 import { supabase } from '../services/supabaseClient.js';
+import { FestScoreboard } from './fest/FestScoreboard.jsx';
 
 // Shown in Supabase mode when nobody is signed in. Accounts are created by the
 // admin in the Supabase dashboard (Authentication → Users) and linked to a role
@@ -20,8 +21,11 @@ export function Login({ lang, setLang }) {
   const [apply, setApply] = useState(false);
   const [msg, setMsg] = useState('');
   const [ready, setReady] = useState(false);
-  // classes + admission year for the public admission form
-  useEffect(() => { DataService.loadPublic().then((d) => { setSchool(d); setReady(true); }).catch(() => setReady(true)); }, []);
+  const [pub, setPub] = useState(null); // classes + settings (public)
+  const [showFest, setShowFest] = useState(false);
+  // classes + admission year for the public admission form; settings.fest_live for the scoreboard
+  useEffect(() => { DataService.loadPublic().then((d) => { setSchool(d); setPub(d); setReady(true); }).catch(() => setReady(true)); }, []);
+  const festLive = !!pub?.settings?.fest_live;
 
   const submit = async (e) => {
     e.preventDefault();
@@ -55,10 +59,16 @@ export function Login({ lang, setLang }) {
             <Btn type="submit" c="w-full" disabled={busy}>{t('sign_in')}</Btn>
           </form>
         </Card>
-        <button onClick={() => setApply(!apply)} className="mt-5 w-full inline-flex items-center justify-center gap-2 rounded-xl bg-white/10 text-white font-semibold min-h-[48px] hover:bg-white/15">
+        {festLive && (
+          <button onClick={() => { setShowFest(!showFest); setApply(false); }} aria-expanded={showFest} className="mt-5 w-full inline-flex items-center justify-center gap-2 rounded-xl bg-amber-400 text-amber-950 font-bold min-h-[52px] hover:bg-amber-300">
+            <span className="w-2 h-2 rounded-full bg-rose-600 animate-pulse" /><Icon n="trophy" s={18} />{t('public_fest_btn')}
+          </button>
+        )}
+        <button onClick={() => { setApply(!apply); setShowFest(false); }} className="mt-5 w-full inline-flex items-center justify-center gap-2 rounded-xl bg-white/10 text-white font-semibold min-h-[48px] hover:bg-white/15">
           <Icon n="userPlus" s={18} />{t('n_apply')}
         </button>
       </div>
+      {showFest && festLive && <PublicFest lang={lang} settings={pub.settings} />}
       {apply && ready && (
         <div className="max-w-3xl mx-auto mt-6">
           <Ctx.Provider value={publicCtx}>
@@ -67,6 +77,29 @@ export function Login({ lang, setLang }) {
           {msg && <p className="text-center text-white text-sm mt-3">{msg}</p>}
         </div>
       )}
+    </div>
+  );
+}
+
+// Public live scoreboard (no login): reads the fest tables, which are open to everyone only while
+// the live switch is on, and refreshes when results change.
+function PublicFest({ lang, settings }) {
+  const t = makeT(lang);
+  const [fest, setFest] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    const load = () => DataService.loadFest().then((f) => { if (alive) setFest(f); }).catch(() => {});
+    load();
+    const stop = DataService.subscribeFest(load);
+    const poll = setInterval(load, 60000); // in case realtime is off
+    return () => { alive = false; stop(); clearInterval(poll); };
+  }, []);
+  const ctx = { state: { fest, settings, students: [] }, t, tx: makeTx(lang), lang, role: 'public', canEdit: false, toast: () => {}, dispatch: async () => null };
+  return (
+    <div className="max-w-6xl mx-auto mt-6 rounded-3xl bg-slate-50 p-3 sm:p-5">
+      <Ctx.Provider value={ctx}>
+        {fest ? <FestScoreboard /> : <Card c="p-6 text-center text-slate-500">{t('loading')}</Card>}
+      </Ctx.Provider>
     </div>
   );
 }

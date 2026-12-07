@@ -19,6 +19,7 @@ import { Students } from './pages/admin/Students.jsx';
 import { Points } from './pages/admin/Points.jsx';
 import { MyPoints } from './pages/shared/MyPoints.jsx';
 import { Timetable } from './pages/shared/Timetable.jsx';
+import { FestAdmin, FestLive, useFestLive } from './pages/fest/Fest.jsx';
 import { NoticeBoard, StudyMaterials } from './pages/shared/ClassBoard.jsx';
 import { CommitteeNotices, CommitteeOverview, CommitteeRanking } from './pages/committee/Overview.jsx';
 import { NotificationBell, useBrowserAlerts } from './components/Notifications.jsx';
@@ -40,10 +41,10 @@ const REMOTE = DataService.mode === 'supabase';
 
 // Sidebar / tab bar per portal: [page id, icon, label key]
 export const NAV = {
-  admin: [['dash', 'home', 'n_dash'], ['students', 'users', 'n_students'], ['att', 'calendar', 'n_att'], ['marks', 'chart', 'n_marks'], ['tt', 'table', 'n_tt'], ['points', 'trophy', 'n_points'], ['fees', 'wallet', 'n_fees'], ['posts', 'megaphone', 'n_posts'], ['adm', 'userPlus', 'n_adm'], ['comm', 'landmark', 'n_comm_s'], ['users', 'userCog', 'n_users'], ['settings', 'settings', 'n_settings']],
-  parent: [['p_over', 'home', 'n_overview'], ['p_att', 'calendar', 'n_att'], ['p_marks', 'chart', 'n_pmarks'], ['p_notice', 'pin', 'n_notice'], ['p_tt', 'table', 'n_tt'], ['p_mat', 'book', 'n_mat'], ['p_points', 'trophy', 'n_ppoints'], ['p_fees', 'wallet', 'n_pfees'], ['comm', 'landmark', 'n_comm_s'], ['apply', 'userPlus', 'n_apply']],
-  committee: [['c_dash', 'home', 'n_overview_inst'], ['students', 'users', 'n_students'], ['fees', 'wallet', 'n_fees'], ['adm', 'userPlus', 'n_adm'], ['c_rank', 'trophy', 'n_points'], ['c_posts', 'megaphone', 'n_posts'], ['c_tt', 'table', 'n_tt'], ['comm', 'landmark', 'n_comm_s']],
-  student: [['s_dash', 'home', 'n_dash'], ['s_notice', 'pin', 'n_notice'], ['s_tt', 'table', 'n_tt'], ['s_mat', 'book', 'n_mat'], ['s_an', 'trend', 'n_analysis'], ['s_points', 'trophy', 'n_ppoints'], ['s_att', 'calendar', 'n_att'], ['s_marks', 'chart', 'n_marks'], ['comm', 'landmark', 'n_comm_s']],
+  admin: [['dash', 'home', 'n_dash'], ['students', 'users', 'n_students'], ['att', 'calendar', 'n_att'], ['marks', 'chart', 'n_marks'], ['tt', 'table', 'n_tt'], ['points', 'trophy', 'n_points'], ['fees', 'wallet', 'n_fees'], ['posts', 'megaphone', 'n_posts'], ['fest', 'music', 'n_fest'], ['adm', 'userPlus', 'n_adm'], ['comm', 'landmark', 'n_comm_s'], ['users', 'userCog', 'n_users'], ['settings', 'settings', 'n_settings']],
+  parent: [['p_over', 'home', 'n_overview'], ['p_att', 'calendar', 'n_att'], ['p_marks', 'chart', 'n_pmarks'], ['p_notice', 'pin', 'n_notice'], ['p_tt', 'table', 'n_tt'], ['p_mat', 'book', 'n_mat'], ['p_points', 'trophy', 'n_ppoints'], ['p_fest', 'music', 'n_fest_live'], ['p_fees', 'wallet', 'n_pfees'], ['comm', 'landmark', 'n_comm_s'], ['apply', 'userPlus', 'n_apply']],
+  committee: [['c_dash', 'home', 'n_overview_inst'], ['students', 'users', 'n_students'], ['fees', 'wallet', 'n_fees'], ['adm', 'userPlus', 'n_adm'], ['c_rank', 'trophy', 'n_points'], ['c_posts', 'megaphone', 'n_posts'], ['c_tt', 'table', 'n_tt'], ['c_fest', 'music', 'n_fest_live'], ['comm', 'landmark', 'n_comm_s']],
+  student: [['s_dash', 'home', 'n_dash'], ['s_notice', 'pin', 'n_notice'], ['s_tt', 'table', 'n_tt'], ['s_mat', 'book', 'n_mat'], ['s_an', 'trend', 'n_analysis'], ['s_points', 'trophy', 'n_ppoints'], ['s_fest', 'music', 'n_fest_live'], ['s_att', 'calendar', 'n_att'], ['s_marks', 'chart', 'n_marks'], ['comm', 'landmark', 'n_comm_s']],
 };
 
 export const ls = {
@@ -116,6 +117,7 @@ function Shell({ initial, lang, setLang, fixedRole, profile, onSignOut }) {
   const family = fixedRole === 'parent' || fixedRole === 'student';
   // Live updates from other devices (Supabase Realtime). Applied directly — not written back.
   useEffect(() => DataService.subscribe((a) => rawDispatch(a), { family }), []);
+  useFestLive(rawDispatch, REMOTE); // SPARENZA scoreboard updates live
   const [demoRole, setDemoRole] = useState(() => ls.get('mhib-role', 'admin'));
   const role = fixedRole || demoRole;
   const [page, setPage] = useState(() => NAV[role][0][0]);
@@ -176,18 +178,20 @@ function Shell({ initial, lang, setLang, fixedRole, profile, onSignOut }) {
   const bellSids = REMOTE ? state.students.map((s) => s.id) : cur ? [cur] : [];
   const switchRole = (r) => { setDemoRole(r); setPage(NAV[r][0][0]); window.scrollTo(0, 0); };
   const go = (p) => { setPage(p); window.scrollTo(0, 0); };
-  const nav = NAV[role].filter((n) => !['users', 'settings'].includes(n[0]) || canManage); // admins only
+  const nav = NAV[role]
+    .filter((n) => !['users', 'settings'].includes(n[0]) || canManage) // admins only
+    .filter((n) => !['p_fest', 's_fest'].includes(n[0]) || state.settings.fest_live); // fest tab only while the live switch is on
   const curNav = nav.find((n) => n[0] === page) || nav[0];
-  const needsChild = (role === 'parent' || role === 'student') && curNav[0] !== 'comm' && curNav[0] !== 'apply';
+  const needsChild = (role === 'parent' || role === 'student') && !['comm', 'apply', 'p_fest', 's_fest'].includes(curNav[0]);
 
   const P = {
-    dash: <AdminDash go={go} />, students: <Students />, att: <Attendance />, marks: <Marks />, fees: <Fees />, posts: <Posts />, adm: <Admissions />, comm: <Committee />, users: <Users />, settings: <Settings />, points: <Points />, tt: <Timetable />, c_tt: <Timetable />,
+    dash: <AdminDash go={go} />, students: <Students />, att: <Attendance />, marks: <Marks />, fees: <Fees />, posts: <Posts />, adm: <Admissions />, comm: <Committee />, users: <Users />, settings: <Settings />, points: <Points />, tt: <Timetable />, c_tt: <Timetable />, fest: <FestAdmin />, c_fest: <FestLive />, p_fest: <FestLive />, s_fest: <FestLive />,
     p_notice: <NoticeBoard sid={cur} />, s_notice: <NoticeBoard sid={cur} />, p_tt: <Timetable sid={cur} key={'tt' + cur} />, s_tt: <Timetable sid={cur} key={'tt' + cur} />, p_mat: <StudyMaterials sid={cur} />, s_mat: <StudyMaterials sid={cur} />,
     p_points: <MyPoints sid={cur} />, s_points: <MyPoints sid={cur} />,
     c_dash: <CommitteeOverview go={go} />, c_rank: <CommitteeRanking />, c_posts: <CommitteeNotices />,
     p_over: <ParentOverview sid={cur} go={go} />, p_att: <AttCalendar sid={cur} />, p_marks: <ParentMarks sid={cur} key={cur} />, p_fees: <ParentFees sid={cur} />,
     apply: <Card c="p-5 sm:p-6 max-w-3xl"><H>{t('app_form_t')}</H><ApplyForm /></Card>,
-    s_dash: <StudentDash sid={cur} />, s_an: <Analysis sid={cur} />, s_att: <AttCalendar sid={cur} />, s_marks: <ParentMarks sid={cur} key={cur} student />,
+    s_dash: <StudentDash sid={cur} go={go} />, s_an: <Analysis sid={cur} />, s_att: <AttCalendar sid={cur} />, s_marks: <ParentMarks sid={cur} key={cur} student />,
   };
 
   const resetBtn = (cls) => (
@@ -285,7 +289,7 @@ function Shell({ initial, lang, setLang, fixedRole, profile, onSignOut }) {
 
       {pwOpen && <ChangePassword onClose={() => setPwOpen(false)} />}
       {toastMsg && (
-        <div className="fixed top-4 sm:top-auto sm:bottom-5 left-1/2 -translate-x-1/2 z-[60] fade bg-navy-900 text-white text-sm font-semibold rounded-full px-5 py-3 shadow-xl flex items-center gap-2"><Icon n="check" s={16} />{toastMsg}</div>
+        <div className="fixed top-4 sm:top-auto sm:bottom-5 left-1/2 -translate-x-1/2 z-[60] fade bg-navy-900 text-white text-sm font-semibold rounded-2xl px-5 py-3 shadow-xl flex items-center gap-2 w-max max-w-[calc(100vw-2rem)]"><Icon n="check" s={16} />{toastMsg}</div>
       )}
     </Ctx.Provider>
   );

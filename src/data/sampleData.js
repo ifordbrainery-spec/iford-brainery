@@ -29,6 +29,8 @@ export const REM = [
 
 export const TEACH = [{ en: "Rasheed Master", ml: "റഷീദ് മാസ്റ്റർ" }, { en: "Sajna Teacher", ml: "സജ്ന ടീച്ചർ" }, { en: "Faisal Master", ml: "ഫൈസൽ മാസ്റ്റർ" }];
 
+import { makeFest } from './festSample.js';
+
 export function makeSeed() {
   const r = rng(20262027);
   let students = [];
@@ -209,7 +211,9 @@ export function makeSeed() {
     const sub = SUBJ[(p - 1 + wd * (ci ? 5 : 1) + ci * 2) % SUBJ.length];
     timetable.push({ cls: c, wd, p, sub, teacher: TEACHER[sub] });
   } });
-  let seed = { v: 8, classes, settings, pointCats, exams, timetable, seed: TODAY, students, attendance, marks, payments, seq, remarks, posts, applicants, committee, done: {}, points, notifications: [], notifRead: {}, private: priv };
+  settings.fest_live = true; settings.fest_edition = 'fe_2026'; // demo: the fest is on
+  const fest = makeFest(students, TODAY);
+  let seed = { v: 9, fest, classes, settings, pointCats, exams, timetable, seed: TODAY, students, attendance, marks, payments, seq, remarks, posts, applicants, committee, done: {}, points, notifications: [], notifRead: {}, private: priv };
   // recent events → parent notifications (as the database triggers would have created them)
   const at = (d) => d + 'T10:00:00';
   const since = addDays(TODAY, -12);

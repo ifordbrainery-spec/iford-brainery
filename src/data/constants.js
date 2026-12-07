@@ -91,4 +91,6 @@ export const DEFAULT_POINT_CATS = [
 export const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 
 DEFAULT_SETTINGS.periods = DEFAULT_PERIODS;
-DEFAULT_SETTINGS.class_periods = {}; // { classId: [{ start, end }, …] } — classes with their own timings
+DEFAULT_SETTINGS.class_periods = {};
+DEFAULT_SETTINGS.fest_live = false;   // SPARENZA live scoreboard visible to parents, students & public
+DEFAULT_SETTINGS.fest_edition = null; // fest edition shown (newest when not set) // { classId: [{ start, end }, …] } — classes with their own timings
