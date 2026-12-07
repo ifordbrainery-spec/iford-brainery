@@ -13,7 +13,7 @@
 import { supabase } from './supabaseClient.js';
 import { makeSeed } from '../data/sampleData.js';
 
-const KEY = 'mhib-proto-v6';
+const KEY = 'mhib-proto-v7';
 
 const LocalService = {
   mode: 'local',
@@ -22,7 +22,7 @@ const LocalService = {
       const raw = localStorage.getItem(KEY);
       if (raw) {
         const o = JSON.parse(raw);
-        if (o && o.v === 6) return o;
+        if (o && o.v === 7) return o;
       }
     } catch (e) { /* storage unavailable */ }
     return makeSeed();
@@ -63,8 +63,9 @@ const studentRow = (s) => ({
 });
 const postRow = (p) => ({
   id: p.id, type: p.type, class: p.cls, subject: p.sub || null, title: p.title, body: p.body,
-  date: p.date, due: p.due || null,
+  date: p.date, due: p.due || null, link: p.link || null, pinned: !!p.pinned,
 });
+const examRow = (e) => ({ id: e.id, name: e.name, start_date: e.date || null, end_date: e.end || null, academic_year: e.year || null, default_max: e.max || 100, sort: e.sort ?? null });
 const applicantRow = (a) => ({
   id: a.id, name: a.name, class: a.cls, prev_school: a.prev, dob: a.dob || null, parent: a.parent,
   phone: a.phone, address: a.address, status: a.status, applied_on: a.date, year: a.year || null,
@@ -91,12 +92,13 @@ const SupabaseService = {
   // family = parent/student account: also load notifications (staff don't get a bell)
   // staff = admin/teacher: also load the private table (Aadhaar, medical notes)
   async load({ family = false, staff = false } = {}) {
-    const [students, attendance, marks, payments, remarks, posts, done, applicants, committee, points, notifs, reads, privRows, classes, settingRows, pcats] = await Promise.all([
+    const [students, attendance, marks, payments, remarks, posts, done, applicants, committee, points, notifs, reads, privRows, classes, settingRows, pcats, examRows, examSubs, ttRows] = await Promise.all([
       fetchAll('students'), fetchAll('attendance'), fetchAll('marks'), fetchAll('payments'), fetchAll('remarks'),
       fetchAll('posts'), fetchAll('homework_done'), fetchAll('applicants'), fetchAll('committee'), fetchAll('points'),
       family ? fetchAll('notifications') : [], family ? fetchAll('notification_reads') : [],
       staff ? fetchAll('student_private') : [],
       fetchAll('classes'), fetchAll('app_settings'), fetchAll('point_categories'),
+      fetchAll('exams'), fetchAll('exam_subjects'), fetchAll('timetable'),
     ]);
     const att = {};
     attendance.forEach((r) => { (att[`${r.date}|${r.class}|${r.period}`] ||= {})[r.student_id] = r.status; });
@@ -120,7 +122,7 @@ const SupabaseService = {
       seq: new Set(pays.map((p) => p.no)).size,
       remarks: remarks.map((r) => ({ id: r.id, sid: r.student_id, by: r.author, date: r.date, text: r.text })),
       posts: posts
-        .map((r) => ({ id: r.id, type: r.type, cls: r.class, sub: r.subject, title: r.title, body: r.body, date: r.date, due: r.due }))
+        .map((r) => ({ id: r.id, type: r.type, cls: r.class, sub: r.subject, title: r.title, body: r.body, date: r.date, due: r.due, link: r.link, pinned: r.pinned }))
         .sort((a, b) => b.date.localeCompare(a.date)),
       applicants: applicants
         .map((r) => ({ id: r.id, name: r.name, cls: r.class, prev: r.prev_school, dob: r.dob, parent: r.parent, phone: r.phone, address: r.address, status: r.status, date: r.applied_on, enrolled: r.enrolled_student_id, year: r.year }))
@@ -133,6 +135,13 @@ const SupabaseService = {
       classes: classes.map((r) => ({ id: r.id, name: r.name, sort: r.sort })),
       settings: Object.fromEntries(settingRows.map((r) => [r.key, r.value])),
       pointCats: pcats.map(pcatFromRow),
+      exams: examRows.map((r) => {
+        const subjects = {};
+        examSubs.filter((x) => x.exam_id === r.id).forEach((x) => { (subjects[x.class] ||= []).push({ sub: x.subject, max: x.max_marks, sort: x.sort ?? 0 }); });
+        Object.values(subjects).forEach((l) => l.sort((a, b) => a.sort - b.sort));
+        return { id: r.id, name: r.name, date: r.start_date, end: r.end_date, year: r.academic_year, max: r.default_max, sort: r.sort, subjects };
+      }),
+      timetable: ttRows.map((r) => ({ cls: r.class, wd: r.weekday, p: r.period, sub: r.subject, teacher: r.teacher })),
       private: Object.fromEntries(privRows.map((r) => [r.student_id, { aadhaar: r.aadhaar || '', medical: r.medical_notes || '' }])),
     };
   },
@@ -251,6 +260,24 @@ async function writeAction(a) {
       return check(await db.from('point_categories').upsert(pcatRow(a.c)));
     case 'PCAT_DEL':
       return check(await db.from('point_categories').delete().eq('id', a.id));
+    case 'EXAM_SAVE': {
+      check(await db.from('exams').upsert(examRow(a.e)));
+      check(await db.from('exam_subjects').delete().eq('exam_id', a.e.id));
+      const rows = Object.entries(a.e.subjects || {}).flatMap(([cls, l]) => l.map((x, i) => ({ exam_id: a.e.id, class: cls, subject: x.sub, max_marks: x.max, sort: i })));
+      return rows.length ? check(await db.from('exam_subjects').insert(rows)) : undefined;
+    }
+    case 'EXAM_DEL':
+      return check(await db.from('exams').delete().eq('id', a.id));
+    case 'TT_SAVE':
+      check(await db.from('timetable').delete().eq('class', a.cls));
+      return a.rows.length ? check(await db.from('timetable').insert(a.rows.map((r) => ({ class: r.cls, weekday: r.wd, period: r.p, subject: r.sub || null, teacher: r.teacher || null })))) : undefined;
+    case 'PROMOTE': {
+      const { error } = await db.rpc('promote_students', { p_ids: a.ids, p_to: a.to, p_year: a.year, p_note: a.note, p_new_year: a.newYear || null });
+      if (error) throw error;
+      return undefined;
+    }
+    case 'POST_PIN':
+      return check(await db.from('posts').update({ pinned: a.pinned }).eq('id', a.id));
     case 'POINT_ADD':
       return check(await db.from('points').insert({
         id: a.p.id, student_id: a.p.sid, delta: a.p.delta, category: a.p.cat, title: a.p.title || null, reason: a.p.reason, date: a.p.date, author: a.p.by,

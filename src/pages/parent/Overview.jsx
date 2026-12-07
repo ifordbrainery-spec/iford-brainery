@@ -1,8 +1,8 @@
-import { PostList } from '../../components/PostList.jsx';
+import { exams } from '../../lib/school.js';
+import { PostList, postsFor } from '../../components/PostList.jsx';
 import { Remarks } from '../../components/Remarks.jsx';
 import { Avatar, Card, Empty, H, Meter, SBadge, Stat } from '../../components/ui.jsx';
 import { useApp, useFmt } from '../../context.js';
-import { EXAMS } from '../../data/constants.js';
 import { TODAY, money, parseD } from '../../lib/utils.js';
 import { feeOf, lastExamOf } from '../../store/selectors.js';
 
@@ -23,7 +23,7 @@ export function ChildHeader({ sid }) {
 export function UpExams() {
   const { tx } = useApp();
   const f = useFmt();
-  const l = EXAMS.filter((e) => (e.end || e.date) >= TODAY).slice(0, 3);
+  const l = exams().filter((e) => (e.end || e.date) >= TODAY).slice(0, 3);
   return l.length ? (
     <ul className="space-y-2.5">
       {l.map((e) => (
@@ -50,12 +50,12 @@ export function ParentOverview({ sid, go }) {
   const a = D.attStat(sid);
   const le = lastExamOf(state, sid, s.cls);
   const fe = feeOf(s, D.paid);
-  const posts = state.posts.filter((p) => p.cls === "all" || p.cls === s.cls).slice(0, 4);
+  const posts = postsFor(state.posts, s.cls, ["notice"]);
   return (
     <div className="space-y-4">
       <ChildHeader sid={sid} />
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <Stat icon="calendar" label={t("att_pct")} value={a.pct == null ? "—" : a.pct + "%"} sub={`${t("absent")} ${a.A} · ${t("late")} ${a.L} (${t("period")})`}>
+        <Stat icon="calendar" label={t("att_pct")} value={a.pct == null ? "—" : a.pct + "%"} sub={`${t("absent")} ${a.A} · ${t("leave")} ${a.E} (${t("days_word")})`}>
           <div className="mt-3">
             <Meter pct={a.pct} color={a.pct >= 90 ? "#059669" : a.pct >= 75 ? "#d97706" : "#e11d48"} />
           </div>
@@ -69,8 +69,8 @@ export function ParentOverview({ sid, go }) {
         <Card c="p-5"><H>{t("up_exams")}</H><UpExams /></Card>
         <Card c="p-5"><H>{t("remarks")}</H><Remarks sid={sid} limit={3} /></Card>
         <Card c="p-5">
-          <H right={(<button onClick={() => go("p_fees")} className="text-sm font-semibold text-navy-600">→</button>)}>
-            {t("recent")}
+          <H right={(<button onClick={() => go("p_notice")} className="text-sm font-semibold text-navy-600">→</button>)}>
+            {t("recent_notices")}
           </H>
           <PostList posts={posts.slice(0, 3)} />
         </Card>

@@ -1,6 +1,6 @@
 // Derived values: grades, ranks, fee status, class averages, attendance per day.
-import { CURM, EXAMS, FEE_MONTHS } from '../data/constants.js';
-import { admissionYear, feeCats, subjects } from '../lib/school.js';
+import { CURM, FEE_MONTHS } from '../data/constants.js';
+import { admissionYear, examMax, examSetup, exams, feeCats, findExam, periodCount, subjects } from '../lib/school.js';
 
 export const gradeOf = (p) => p >= 90 ? "A+" : p >= 80 ? "A" : p >= 70 ? "B+" : p >= 60 ? "B" : p >= 50 ? "C+" : p >= 40 ? "C" : p >= 30 ? "D+" : p >= 20 ? "D" : "E";
 
@@ -28,9 +28,13 @@ export function feeOf(s, paid) {
   };
 }
 
-// Subjects of one exam for a class: the ones that already have marks, otherwise today's subject list
-// (so adding or removing a subject later never breaks old results).
+// Subjects of one exam for a class, in this order of preference:
+//  1. the subjects set up for this exam & class (Manage exams),
+//  2. subjects that already have marks (old exams keep their subjects),
+//  3. today's subject list.
 export function examSubjects(state, exId, cls) {
+  const setup = examSetup(findExam(exId), cls);
+  if (setup.length) return setup.map((x) => x.sub);
   const m = state.marks[exId] || {};
   const used = new Set();
   state.students.forEach((st) => { if (st.cls === cls && m[st.id]) Object.keys(m[st.id]).forEach((k) => used.add(k)); });
@@ -38,45 +42,72 @@ export function examSubjects(state, exId, cls) {
   return used.size ? [...used].sort((a, b) => (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99)) : order;
 }
 
+// Total of max marks for one class in an exam
+export const examMaxTotal = (state, exId, cls) => examSubjects(state, exId, cls).reduce((a, k) => a + examMax(findExam(exId), cls, k), 0);
+
 export function examRows(state, exId, cls) {
-  const ex = EXAMS.find((e) => e.id === exId);
+  const ex = findExam(exId);
   const m = state.marks[exId] || {};
   const subs = examSubjects(state, exId, cls);
+  const maxTotal = subs.reduce((a, k) => a + examMax(ex, cls, k), 0);
   const rows = state.students.filter((s) => s.cls === cls).sort((a, b) => a.roll - b.roll).map((s) => {
     const sm = m[s.id] || {};
     const vals = subs.map((k) => sm[k]);
     const complete = subs.length > 0 && vals.every((v) => v != null && v !== "");
     const total = vals.reduce((a, v) => a + (+v || 0), 0);
-    const pct = complete ? total / (ex.max * subs.length) * 100 : null;
-    return { s, sm, total, pct, grade: pct == null ? "—" : gradeOf(pct), rank: null };
+    const pct = complete && maxTotal ? total / maxTotal * 100 : null;
+    return { s, sm, total, maxTotal, pct, grade: pct == null ? "—" : gradeOf(pct), rank: null };
   });
   const sorted = rows.filter((r) => r.pct != null).sort((a, b) => b.total - a.total);
   let rk = 0, prev = null;
   sorted.forEach((r, i) => {
-    if (r.total !== prev) {
-      rk = i + 1;
-      prev = r.total;
-    }
+    if (r.total !== prev) { rk = i + 1; prev = r.total; }
     r.rank = rk;
   });
   return rows;
 }
 
+// Class average for one subject, as a percentage of its max marks
 export function subjAvg(state, exId, cls, sub) {
-  const ex = EXAMS.find((e) => e.id === exId);
+  const max = examMax(findExam(exId), cls, sub);
   const m = state.marks[exId] || {};
   const v = state.students.filter((s) => s.cls === cls).map((s) => m[s.id]?.[sub]).filter((x) => x != null && x !== "");
-  return v.length ? v.reduce((a, b) => a + +b, 0) / v.length / ex.max * 100 : null;
+  return v.length ? v.reduce((a, b) => a + +b, 0) / v.length / max * 100 : null;
 }
 
-export const examsWith = (state, sid) => EXAMS.filter((e) => {
+// Exams of the current academic year in which this student has all marks
+export const examsWith = (state, sid) => exams().filter((e) => {
   const o = state.marks[e.id]?.[sid];
   const cls = state.students.find((x) => x.id === sid)?.cls;
   const subs = examSubjects(state, e.id, cls);
   return o && subs.length && subs.every((k) => o[k] != null && o[k] !== "");
 });
 
-export const dayStat = (state, sid, cls, d) => [1, 2, 3, 4, 5, 6].map((p) => state.attendance[`${d}|${cls}|${p}`]?.[sid] || null);
+// Attendance codes: P present · A absent · L late · E leave (excused).
+// Period-wise marks use periods 1..n; daily marking uses period 0 ("full day").
+export const dayStat = (state, sid, cls, d) => Array.from({ length: periodCount() }, (_, i) => state.attendance[`${d}|${cls}|${i + 1}`]?.[sid] || null);
+export const dayMark = (state, sid, cls, d) => state.attendance[`${d}|${cls}|0`]?.[sid] || null;
+
+// One status for the day: the daily mark if there is one, else derived from the periods
+// (absent if absent in every marked period, late/partly absent shown as L, leave if all leave).
+export function dayStatus(state, sid, cls, d) {
+  const daily = dayMark(state, sid, cls, d);
+  if (daily) return daily;
+  const ps = dayStat(state, sid, cls, d).filter(Boolean);
+  if (!ps.length) return null;
+  if (ps.every((v) => v === 'E')) return 'E';
+  if (ps.every((v) => v === 'A' || v === 'E')) return 'A';
+  if (ps.some((v) => v === 'A' || v === 'L')) return 'L';
+  return 'P';
+}
+
+// Present-share for a list of statuses; leave days don't count against the student.
+export function attPct(statuses) {
+  const c = { P: 0, A: 0, L: 0, E: 0 };
+  statuses.forEach((v) => { if (v) c[v]++; });
+  const n = c.P + c.L + c.A;
+  return { ...c, pct: n ? Math.round((c.P + c.L) / n * 100) : null };
+}
 
 export function lastExamOf(state, sid, cls) {
   const ex = examsWith(state, sid);
@@ -108,4 +139,32 @@ export function rankRows(rows) {
   let rank = 0; let prev = null;
   out.forEach((r, i) => { if (r.total !== prev) { rank = i + 1; prev = r.total; } r.rank = rank; });
   return out;
+}
+
+// Day-level attendance for everyone at once (used for percentages, calendars and charts).
+//   byStudent[sid][date] = P | A | L | E
+//   classDay(cls, date)  = { P, A, L, E, pct } for one class on one day
+export function buildDays(attendance) {
+  const raw = {};
+  Object.entries(attendance).forEach(([k, rec]) => {
+    const [d, c, p] = k.split('|');
+    Object.entries(rec).forEach(([id, v]) => {
+      const o = ((raw[id] ||= {})[d] ||= { c, daily: null, ps: [] });
+      if (p === '0') o.daily = v; else o.ps.push(v);
+    });
+  });
+  const byStudent = {};
+  const cls = {};
+  Object.entries(raw).forEach(([id, m]) => {
+    Object.entries(m).forEach(([d, o]) => {
+      let v = o.daily;
+      if (!v && o.ps.length) {
+        v = o.ps.every((x) => x === 'E') ? 'E' : o.ps.every((x) => x === 'A' || x === 'E') ? 'A' : o.ps.some((x) => x === 'A' || x === 'L') ? 'L' : 'P';
+      }
+      if (!v) return;
+      (byStudent[id] ||= {})[d] = v;
+      ((cls[o.c] ||= {})[d] ||= []).push(v);
+    });
+  });
+  return { byStudent, classDay: (c, d) => attPct(cls[c]?.[d] || []) };
 }

@@ -207,7 +207,7 @@ export const T = {
   n_users: ["യൂസർമാരും ലോഗിനും", "Users & logins"],
   acct_role: ["റോൾ", "Role"],
   // settings
-  n_settings: ["സെറ്റിംഗ്സ്", "Settings"], settings_intro: ["ക്ലാസുകൾ, അഡ്മിഷൻ വർഷം, വിഷയങ്ങൾ, ഫീസ് ഇനങ്ങൾ — കോഡ് മാറ്റാതെ ഇവിടെ നിന്ന് നിയന്ത്രിക്കാം.", "Classes, admission year, subjects and fee categories — managed here, no code changes needed."],
+  n_settings: ["സെറ്റിംഗ്സ്", "Settings"], settings_intro: ["അധ്യയന വർഷം, പിരീഡുകൾ, ക്ലാസ് കയറ്റം, ക്ലാസുകൾ, അഡ്മിഷൻ വർഷം, വിഷയങ്ങൾ, ഫീസ് ഇനങ്ങൾ — കോഡ് മാറ്റാതെ ഇവിടെ നിന്ന് നിയന്ത്രിക്കാം.", "Academic year, periods, class promotion, classes, admission year, subjects and fee categories — managed here, no code changes needed."],
   classes: ["ക്ലാസുകൾ", "Classes"], add_class: ["ക്ലാസ് ചേർക്കുക", "Add class"], edit_class: ["ക്ലാസ് തിരുത്തുക", "Edit class"], class_code: ["ക്ലാസ് കോഡ്", "Class code"],
   class_code_help: ["ചെറിയ കോഡ് (ഉദാ: 8, 10, HIFZ). പിന്നീട് മാറ്റാൻ കഴിയില്ല.", "A short code (e.g. 8, 10, HIFZ). It can’t be changed later."],
   code_rule: ["അക്ഷരങ്ങൾ/അക്കങ്ങൾ മാത്രം, 12 വരെ", "Letters/digits only, up to 12"], code_taken: ["ഈ കോഡ് ഇതിനകം ഉണ്ട്", "This code is already used"], sort_order: ["ക്രമം", "Display order"],
@@ -272,7 +272,53 @@ export const T = {
   created: ["അക്കൗണ്ട് തയ്യാറായി", "Account created"], removed: ["നീക്കം ചെയ്തു", "Removed"], you_tag: ["(നിങ്ങൾ)", "(you)"],
   own_role: ["സ്വന്തം റോൾ മാറ്റാൻ കഴിയില്ല", "You can’t change your own role"],
   share_login: ["ലോഗിൻ വിവരങ്ങൾ അയക്കുക", "Send login details"], creds_note: ["ഈ പാസ്‌വേഡ് ഇനി കാണിക്കില്ല. ആദ്യ ലോഗിനു ശേഷം മാറ്റാൻ പറയുക.", "This password won’t be shown again. Ask them to change it after first sign-in."],
-  change_pw: ["പാസ്‌വേഡ് മാറ്റുക", "Change password"], search_user: ["പേര് / ഇമെയിൽ തിരയുക", "Search name or email"]
+  change_pw: ["പാസ്‌വേഡ് മാറ്റുക", "Change password"], search_user: ["പേര് / ഇമെയിൽ തിരയുക", "Search name or email"],
+  // ---- upgrade 005: attendance ----
+  leave: ["അവധി (ലീവ്)", "Leave"], full_day: ["മുഴുവൻ ദിവസം", "Full day"], att_mode: ["ഹാജർ രീതി", "Attendance mode"],
+  mode_daily: ["ദിവസം തോറും", "Daily"], mode_period: ["പിരീഡ് തോറും", "Period-wise"], days_this_month: ["ഈ മാസത്തെ ദിവസങ്ങൾ", "Days this month"],
+  late_partial: ["വൈകി / ഭാഗികം", "Late / part day"], leave_note: ["അനുവദിച്ച അവധി ഹാജർ ശതമാനത്തിൽ കണക്കാക്കില്ല.", "Approved leave is not counted against the attendance %."],
+  days_word: ["ദിവസം", "days"],
+  // ---- exams & progress card ----
+  manage_exams: ["പരീക്ഷകൾ ക്രമീകരിക്കുക", "Manage exams"], edit_exam: ["പരീക്ഷ തിരുത്തുക", "Edit exam"], add_exam: ["പുതിയ പരീക്ഷ", "Add exam"],
+  exam_name_en: ["പരീക്ഷയുടെ പേര് (English)", "Exam name (English)"], exam_name_ml: ["പരീക്ഷയുടെ പേര് (മലയാളം)", "Exam name (Malayalam)"],
+  start_date: ["തുടങ്ങുന്ന തീയതി", "Start date"], end_date: ["അവസാന തീയതി", "End date"], academic_year: ["അധ്യയന വർഷം", "Academic year"],
+  subjects_max: ["ക്ലാസ് തിരിച്ചുള്ള വിഷയങ്ങളും പരമാവധി മാർക്കും", "Subjects & max marks per class"],
+  subjects_max_help: ["ഓരോ ക്ലാസിനും ഈ പരീക്ഷയിലുള്ള വിഷയങ്ങൾക്ക് പരമാവധി മാർക്ക് നൽകുക. ഒഴിവാക്കാൻ ശൂന്യമാക്കുക.", "Enter the max marks for each subject in this exam, per class. Leave blank to skip a subject."],
+  all_word: ["എല്ലാം", "All"], none_word: ["ഒന്നുമില്ല", "None"], end_before_start: ["അവസാന തീയതി തുടക്കത്തിന് മുമ്പാകരുത്", "End date can’t be before the start date"],
+  exam_has_marks: ["ഈ പരീക്ഷയ്ക്ക് മാർക്ക് ചേർത്തിട്ടുണ്ട് — ഒഴിവാക്കാൻ കഴിയില്ല", "Marks have been entered for this exam — it can’t be deleted"],
+  no_exam_setup: ["ഈ ക്ലാസിന് ഈ പരീക്ഷയിൽ വിഷയങ്ങൾ ചേർത്തിട്ടില്ല — 'പരീക്ഷകൾ ക്രമീകരിക്കുക' തുറക്കുക. ഇപ്പോൾ എല്ലാ വിഷയങ്ങളും കാണിക്കുന്നു.", "No subjects are set for this class in this exam — open “Manage exams”. Showing all subjects for now."],
+  progress_card: ["പ്രോഗ്രസ് കാർഡ്", "Progress card"], progress_cards_class: ["ക്ലാസിന്റെ പ്രോഗ്രസ് കാർഡുകൾ", "Class progress cards"],
+  print_pdf: ["പ്രിന്റ് / PDF", "Print / Save PDF"], class_teacher: ["ക്ലാസ് ടീച്ചർ", "Class teacher"], parent_sign: ["രക്ഷിതാവിന്റെ ഒപ്പ്", "Parent’s signature"],
+  // ---- notices, links, materials ----
+  pinned: ["മുകളിൽ പിൻ ചെയ്തത്", "Pinned"], open_link: ["ലിങ്ക് തുറക്കുക", "Open link"], pin: ["പിൻ ചെയ്യുക", "Pin"], unpin: ["പിൻ മാറ്റുക", "Unpin"],
+  link_opt: ["ലിങ്ക് (ഐച്ഛികം)", "Link (optional)"], link_invalid: ["https:// ൽ തുടങ്ങുന്ന ലിങ്ക് നൽകുക", "Enter a link starting with https://"],
+  pin_top: ["നോട്ടീസ് ബോർഡിൽ മുകളിൽ പിൻ ചെയ്യുക", "Pin to the top of the notice board"],
+  n_notice: ["നോട്ടീസ് ബോർഡ്", "Notice board"], n_mat: ["ഹോംവർക്ക് & പഠനസാമഗ്രി", "Homework & materials"], recent_notices: ["പുതിയ അറിയിപ്പുകൾ", "Recent notices"],
+  // ---- timetable ----
+  n_tt: ["ടൈംടേബിൾ", "Timetable"], edit_timetable: ["ടൈംടേബിൾ തിരുത്തുക", "Edit timetable"], teacher: ["അധ്യാപകൻ", "Teacher"],
+  no_timetable: ["ഈ ക്ലാസിന് ടൈംടേബിൾ ഇതുവരെ ചേർത്തിട്ടില്ല.", "No timetable has been set for this class yet."],
+  // ---- settings: academic year, periods ----
+  academic_setup: ["അധ്യയന വർഷം & പിരീഡുകൾ", "Academic year & periods"], year_format: ["ഉദാ: 2026-27", "Use the format 2026-27"],
+  academic_year_help: ["പരീക്ഷകളും പ്രോഗ്രസ് കാർഡും ഈ വർഷത്തേക്കുള്ളതാണ്.", "Exams and progress cards are shown for this year."],
+  att_mode_default: ["ഹാജർ രീതി (സ്ഥിരം)", "Default attendance mode"],
+  att_mode_help: ["ദിവസം തോറും: ഓരോ കുട്ടിക്കും ദിവസത്തിൽ ഒരു മാർക്ക്. പിരീഡ് തോറും: ഓരോ പിരീഡിനും.", "Daily: one mark per student per day. Period-wise: one mark per period."],
+  periods_t: ["പിരീഡ് സമയങ്ങൾ", "Period times"], add_period: ["പിരീഡ് ചേർക്കുക", "Add period"], start_time: ["തുടക്കം", "Start"], end_time: ["അവസാനം", "End"],
+  periods_invalid: ["1–8 പിരീഡുകൾ; ഓരോന്നിന്റെയും അവസാനം തുടക്കത്തിന് ശേഷമാകണം.", "1–8 periods; each must end after it starts."],
+  periods_help: ["ടൈംടേബിളിലും പിരീഡ് ഹാജറിലും ഈ സമയങ്ങൾ ഉപയോഗിക്കും.", "Used by the timetable and period-wise attendance."], remove: ["നീക്കുക", "Remove"],
+  // ---- settings: promotion ----
+  promote_t: ["വാർഷിക ക്ലാസ് കയറ്റം", "Annual class promotion"],
+  promote_help: ["തിരഞ്ഞെടുത്ത കുട്ടികളെ അടുത്ത ക്ലാസിലേക്ക് മാറ്റുന്നു. റോൾ നമ്പർ പുതുതായി നൽകും, പഴയ ക്ലാസ് ചരിത്രത്തിൽ ചേർക്കും. മാർക്ക്, ഹാജർ, ഫീസ്, പോയിന്റ് എന്നിവ മാറില്ല.", "Moves the selected students to the next class. Roll numbers are re-assigned and the old class is added to their history. Marks, attendance, fees and points stay as they are."],
+  from_class: ["ഏത് ക്ലാസിൽ നിന്ന്", "From class"], to_class: ["ഏത് ക്ലാസിലേക്ക്", "To class"], select_all: ["എല്ലാവരെയും തിരഞ്ഞെടുക്കുക", "Select all"],
+  no_students_cls: ["ഈ ക്ലാസിൽ കുട്ടികളില്ല", "No students in this class"], history_note: ["ചരിത്രത്തിലെ കുറിപ്പ്", "History note"],
+  promote_new_year: ["അധ്യയന വർഷം {a} ൽ നിന്ന് {b} ആക്കുക", "Change the academic year from {a} to {b}"],
+  promote_new_year_help: ["എല്ലാ ക്ലാസുകളും കയറ്റിയ ശേഷം മാത്രം — അവസാനത്തെ ക്ലാസിനൊപ്പം ടിക് ചെയ്യുക.", "Tick this only with the last class you promote."],
+  promote_order: ["ആദ്യം ഏറ്റവും ഉയർന്ന ക്ലാസ് കയറ്റുക (ഉദാ: 9 → 10, പിന്നെ 7 → 8, പിന്നെ 6 → 7), കുട്ടികൾ കൂടിക്കലരാതിരിക്കാൻ.", "Promote the highest class first (e.g. 9 → 10, then 7 → 8, then 6 → 7) so classes don’t get mixed."],
+  promote_occupied: ["{cls} ൽ ഇപ്പോൾ തന്നെ {n} കുട്ടികളുണ്ട്. അവർക്കു ശേഷമുള്ള റോൾ നമ്പറുകൾ നൽകും.", "{cls} already has {n} students. New roll numbers will follow theirs."],
+  promote_pick_to: ["ലക്ഷ്യ ക്ലാസ് തിരഞ്ഞെടുക്കുക", "Choose the class to move to"], promote_same: ["ഒരേ ക്ലാസ് ആകരുത്", "Choose a different class"],
+  promote_none: ["ഒരു കുട്ടിയെയെങ്കിലും തിരഞ്ഞെടുക്കുക", "Select at least one student"],
+  promote_btn: ["{n} പേരെ {cls} ലേക്ക് കയറ്റുക", "Promote {n} to {cls}"], promote_confirm: ["ഉറപ്പാണോ? {n} പേരെ കയറ്റാൻ വീണ്ടും അമർത്തുക", "Sure? Tap again to promote {n}"],
+  promoted_n: ["{n} കുട്ടികളെ കയറ്റി", "{n} students promoted"],
+
 };
 
 // Translator. Also resolves the admin-managed names: "cls<id>" → class name, "sub_<id>" → subject

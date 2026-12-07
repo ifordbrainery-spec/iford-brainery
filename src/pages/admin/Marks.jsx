@@ -1,87 +1,113 @@
-import { examSubjects } from '../../store/selectors.js';
-import { subjects } from '../../lib/school.js';
-import { classIds, classOpts, firstClass } from '../../lib/school.js';
+// Marks entry (admin & teachers): pick class + exam, type marks; total, %, grade and rank update live.
+// "Manage exams" creates exams and sets the subjects and max marks for each class.
 import { useState } from 'react';
-import { Badge, Card, Seg } from '../../components/ui.jsx';
-import { useApp } from '../../context.js';
-import { EXAMS} from '../../data/constants.js';
-import { clamp } from '../../lib/utils.js';
-import { examRows, subjAvg } from '../../store/selectors.js';
+import { ExamManager } from '../../components/ExamManager.jsx';
+import { Icon } from '../../components/Icon.jsx';
+import { ProgressCardButton } from '../../components/ProgressCard.jsx';
+import { Badge, Card, Empty, Seg } from '../../components/ui.jsx';
+import { useApp, useFmt } from '../../context.js';
+import { classOpts, examMax, examSetup, exams, findExam, firstClass, subjects } from '../../lib/school.js';
+import { TODAY, clamp } from '../../lib/utils.js';
+import { examRows, examSubjects, subjAvg } from '../../store/selectors.js';
 
 export function Marks() {
-  const { state, dispatch, t, tx, lang } = useApp();
+  const { state, dispatch, t, tx, canEdit } = useApp();
+  const f = useFmt();
+  const list = exams();
   const [cls, setCls] = useState(() => firstClass(state.students));
-  const [ex, setEx] = useState("ut2");
-  const e = EXAMS.find((x) => x.id === ex);
+  // default: the latest exam that has started
+  // (falls back to that default when the picked exam is deleted or belongs to another academic year)
+  const [pick, setEx] = useState(null);
+  const ex = list.some((x) => x.id === pick) ? pick : ([...list].reverse().find((x) => x.date && x.date <= TODAY) || list[0])?.id || null;
+  const [manage, setManage] = useState(false);
+  const e = findExam(ex);
+  if (!e) {
+    return (
+      <Card c="p-6 text-center space-y-3">
+        <Empty />
+        {canEdit && <button onClick={() => setManage(true)} className="font-semibold text-navy-600">{t('manage_exams')}</button>}
+        {manage && <ExamManager onClose={() => setManage(false)} />}
+      </Card>
+    );
+  }
+  const setup = examSetup(e, cls);
   const rows = examRows(state, ex, cls);
-  // subjects already used in this exam + today's subject list (so new subjects get a column)
-  const subs = [...new Set([...examSubjects(state, ex, cls), ...subjects()])];
+  // subjects set up for this class; if none, subjects already used + today's subject list
+  const subs = setup.length ? setup.map((x) => x.sub) : [...new Set([...examSubjects(state, ex, cls), ...subjects()])];
   const avg = subs.map((k) => subjAvg(state, ex, cls, k));
+  const studentIds = rows.map((r) => r.s.id);
+
   return (
     <div className="space-y-4">
-      <Card c="p-4 flex flex-col md:flex-row gap-3 md:items-end">
+      <Card c="p-4 flex flex-col lg:flex-row gap-3 lg:items-end">
         <div>
-          <div className="text-xs font-semibold text-slate-500 mb-1.5">{t("cls")}</div>
+          <div className="text-xs font-semibold text-slate-500 mb-1.5">{t('cls')}</div>
           <Seg val={cls} on={setCls} opts={classOpts(t)} />
         </div>
-        <div className="flex-1 md:max-w-sm">
-          <div className="text-xs font-semibold text-slate-500 mb-1.5">{t("exam")}</div>
-          <select className="fld" value={ex} onChange={(e2) => setEx(e2.target.value)}>
-            {EXAMS.map((x) => (<option key={x.id} value={x.id}>{tx(x.name)} ({t("max")} {x.max})</option>))}
+        <div className="flex-1 lg:max-w-sm">
+          <div className="text-xs font-semibold text-slate-500 mb-1.5">{t('exam')}</div>
+          <select className="fld" value={ex} onChange={(ev) => setEx(ev.target.value)}>
+            {list.map((x) => <option key={x.id} value={x.id}>{tx(x.name)}{x.date ? ' · ' + f.d(x.date, { day: 'numeric', month: 'short' }) : ''}</option>)}
           </select>
         </div>
-        <div className="text-xs text-slate-500 md:pb-3">{t("grade")}: A+ ≥90 · A ≥80 · B+ ≥70 · B ≥60 · C+ ≥50 · C ≥40 · D+ ≥30</div>
+        <div className="flex gap-2 flex-wrap">
+          {canEdit && <button onClick={() => setManage(true)} className="inline-flex items-center gap-2 rounded-xl ring-1 ring-slate-200 bg-white px-4 min-h-[44px] text-sm font-semibold text-navy-700 hover:bg-slate-50"><Icon n="edit" s={15} />{t('manage_exams')}</button>}
+          <ProgressCardButton sids={studentIds} label={t('progress_cards_class')} />
+        </div>
       </Card>
+      {!setup.length && <p className="text-xs text-slate-500 -mt-2">{t('no_exam_setup')}</p>}
       <Card c="overflow-hidden">
         <div className="scroll">
-          <table className="w-full text-sm min-w-[860px]">
+          <table className="w-full text-sm min-w-[760px]">
             <thead className="bg-slate-50 text-slate-600">
               <tr>
-                {[t("roll"), t("name"), ...subs.map((k) => t("sub_" + k)), t("total"), "%", t("grade"), t("rank")].map((h, i) => (
-                    <th key={i} className={"px-3 py-3 font-semibold whitespace-nowrap " + (i > 1 ? "text-center" : "text-left")}>
-                      {h}
-                    </th>
-                  ))}
+                <th className="px-3 py-3 font-semibold text-left">{t('roll')}</th>
+                <th className="px-3 py-3 font-semibold text-left">{t('name')}</th>
+                {subs.map((k) => (
+                  <th key={k} className="px-2 py-3 font-semibold text-center whitespace-nowrap">
+                    {t('sub_' + k)}<span className="block text-[11px] font-normal text-slate-400">/{examMax(e, cls, k)}</span>
+                  </th>
+                ))}
+                {[t('total'), '%', t('grade'), t('rank')].map((h) => <th key={h} className="px-3 py-3 font-semibold text-center whitespace-nowrap">{h}</th>)}
               </tr>
             </thead>
             <tbody>
               {rows.map((r) => (
-                  <tr key={r.s.id} className="border-t border-slate-100 hover:bg-navy-50/40">
-                    <td className="px-3 py-1.5 text-slate-400 tabular-nums">{r.s.roll}</td>
-                    <td className="px-3 py-1.5 font-medium whitespace-nowrap">{tx(r.s.name)}</td>
-                    {subs.map((k) => {
-                        const v = r.sm[k];
-                        const low = v != null && v !== "" && v / e.max < 0.4;
-                        return (
-                          <td key={k} className="px-1.5 py-1.5 text-center">
-                            <input type="number" inputMode="numeric" min="0" max={e.max} value={v ?? ""} onChange={(ev) => {
-                                const x = ev.target.value;
-                                dispatch({ type: "MARK", exam: ex, sid: r.s.id, sub: k, val: x === "" ? "" : clamp(Math.round(+x), 0, e.max) });
-                              }} className={"w-16 h-10 text-center rounded-lg border tabular-nums " + (low ? "border-rose-300 bg-rose-50 text-rose-700" : "border-slate-200")} />
-                          </td>
-                        );
-                      })}
-                    <td className="px-3 text-center font-semibold tabular-nums">{r.total || "—"}</td>
-                    <td className="px-3 text-center tabular-nums">{r.pct == null ? "—" : r.pct.toFixed(1)}</td>
-                    <td className="px-3 text-center">
-                      <Badge k={r.pct == null ? "gray" : r.pct >= 60 ? "green" : r.pct >= 40 ? "yellow" : "red"}>
-                        {r.grade}
-                      </Badge>
-                    </td>
-                    <td className="px-3 text-center font-bold text-navy-800">{r.rank ?? "—"}</td>
-                  </tr>
-                ))}
+                <tr key={r.s.id} className="border-t border-slate-100 hover:bg-navy-50/40">
+                  <td className="px-3 py-1.5 text-slate-400 tabular-nums">{r.s.roll}</td>
+                  <td className="px-3 py-1.5 font-medium whitespace-nowrap">{tx(r.s.name)}</td>
+                  {subs.map((k) => {
+                    const max = examMax(e, cls, k);
+                    const v = r.sm[k];
+                    const low = v != null && v !== '' && v / max < 0.4;
+                    return (
+                      <td key={k} className="px-1.5 py-1.5 text-center">
+                        <input type="number" inputMode="numeric" min="0" max={max} value={v ?? ''} disabled={!canEdit} aria-label={`${tx(r.s.name)} — ${t('sub_' + k)}`}
+                          onChange={(ev) => { const x = ev.target.value; dispatch({ type: 'MARK', exam: ex, sid: r.s.id, sub: k, val: x === '' ? '' : clamp(Math.round(+x), 0, max) }); }}
+                          className={'w-16 h-10 text-center rounded-lg border tabular-nums disabled:bg-slate-50 ' + (low ? 'border-rose-300 bg-rose-50 text-rose-700' : 'border-slate-200')} />
+                      </td>
+                    );
+                  })}
+                  <td className="px-3 text-center font-semibold tabular-nums whitespace-nowrap">{r.total || '—'}<span className="text-slate-400 font-normal">/{r.maxTotal}</span></td>
+                  <td className="px-3 text-center tabular-nums">{r.pct == null ? '—' : r.pct.toFixed(1)}</td>
+                  <td className="px-3 text-center"><Badge k={r.pct == null ? 'gray' : r.pct >= 60 ? 'green' : r.pct >= 40 ? 'yellow' : 'red'}>{r.grade}</Badge></td>
+                  <td className="px-3 text-center font-bold text-navy-800">{r.rank ?? '—'}</td>
+                </tr>
+              ))}
             </tbody>
             <tfoot className="bg-slate-50 text-slate-600">
               <tr>
-                <td className="px-3 py-3" colSpan="2">{t("class_avg")}</td>
-                {avg.map((a, i) => (<td key={i} className="text-center font-semibold tabular-nums">{a == null ? "—" : Math.round(a) + "%"}</td>))}
+                <td className="px-3 py-3" colSpan="2">{t('class_avg')}</td>
+                {avg.map((a, i) => <td key={i} className="text-center font-semibold tabular-nums">{a == null ? '—' : Math.round(a) + '%'}</td>)}
                 <td colSpan="4" />
               </tr>
             </tfoot>
           </table>
         </div>
+        {!rows.length && <Empty />}
       </Card>
+      <p className="text-xs text-slate-500">{t('grade')}: A+ ≥90 · A ≥80 · B+ ≥70 · B ≥60 · C+ ≥50 · C ≥40 · D+ ≥30</p>
+      {manage && <ExamManager onClose={() => setManage(false)} />}
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { attPct } from '../../store/selectors.js';
 import { admissionYear } from '../../lib/school.js';
 import { classIds } from '../../lib/school.js';
 import { PostList } from '../../components/PostList.jsx';
@@ -15,34 +16,22 @@ export function AdminDash({ go }) {
   const f = useFmt();
   const studs = state.students;
   let P = 0, tot = 0;
+  // today: absent students (whole day, or the periods they missed) and the day's present share
   const abs = {};
   const pm = /* @__PURE__ */ new Set();
   Object.entries(state.attendance).forEach(([k, rec]) => {
     if (!k.startsWith(TODAY + "|")) return;
     const [, c, p] = k.split("|");
-    pm.add(c + p);
-    Object.entries(rec).forEach(([sid, v]) => {
-      tot++;
-      if (v === "A") (abs[sid] = abs[sid] || []).push(+p);
-      else P++;
-    });
+    pm.add(c + "|" + p);
+    Object.entries(rec).forEach(([sid, v]) => { if (v === "A") (abs[sid] = abs[sid] || []).push(+p); });
   });
-  const todayPct = tot ? Math.round(P / tot * 100) : null;
+  const todayAll = attPct(studs.map((s) => D.dayOf(s.id, TODAY)));
+  const todayPct = todayAll.pct;
   // this month: dues of monthly fee categories vs. what was collected for this month
   const exp = studs.filter((s) => feeOf(s, D.paid).overall !== "na").reduce((a, s) => a + monthlyRate(s.cls), 0);
   const col = state.payments.filter((p) => p.month === CURM).reduce((a, p) => a + p.amount, 0);
   const days = D.days.slice(-10);
-  const dayPct = (d, c) => {
-    let a = 0, b = 0;
-    for (let p = 1; p <= 6; p++) {
-      const r = state.attendance[`${d}|${c}|${p}`];
-      if (r) Object.values(r).forEach((v) => {
-        b++;
-        if (v !== "A") a++;
-      });
-    }
-    return b ? a / b * 100 : null;
-  };
+  const dayPct = (d, c) => D.classDay(c, d).pct;
   const byCls = classIds().map((c) => {
     const o = { paid: 0, pending: 0, overdue: 0 };
     studs.filter((s) => s.cls === c).forEach((s) => { const st = feeOf(s, D.paid).overall; if (st !== "na") o[st]++; });
@@ -60,7 +49,7 @@ export function AdminDash({ go }) {
             {classIds().map((c) => <Badge key={c} k="blue">{t("cls" + c)}: {studs.filter((s) => s.cls === c).length}</Badge>)}
           </div>
         </Stat>
-        <Stat icon="calendar" label={t("today_att")} value={todayPct == null ? "—" : todayPct + "%"} sub={todayPct == null ? t("not_marked") : `${pm.size}/12 ${lang === "ml" ? "പീരിയഡുകൾ രേഖപ്പെടുത്തി" : "periods marked"}`}>
+        <Stat icon="calendar" label={t("today_att")} value={todayPct == null ? "—" : todayPct + "%"} sub={todayPct == null ? t("not_marked") : `${t("present")} ${todayAll.P + todayAll.L} · ${t("absent")} ${todayAll.A} · ${t("leave")} ${todayAll.E}`}>
           <div className="mt-4"><Meter pct={todayPct} color="#059669" /></div>
         </Stat>
         <Stat icon="wallet" label={t("fee_month")} value={money(col)} sub={`${t("total")} ${money(exp)} · ${f.m(CURM)}`}>
@@ -88,7 +77,7 @@ export function AdminDash({ go }) {
                       <Avatar name={s.name} photo={s.photo} size={36} />
                       <div className="min-w-0 flex-1">
                         <div className="font-semibold text-sm truncate">{tx(s.name)}</div>
-                        <div className="text-xs text-slate-500">{t("cls" + s.cls)} · {t("period")} {ps.join(", ")}</div>
+                        <div className="text-xs text-slate-500">{t("cls" + s.cls)} · {ps.includes(0) ? t("full_day") : t("period") + " " + ps.join(", ")}</div>
                       </div>
                       <WaBtn small phone={s.whatsapp || s.phone} label="WhatsApp" text={absMsg(lang, s, TODAY, ps, f)} />
                     </li>

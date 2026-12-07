@@ -2,7 +2,7 @@
 // Classes, subjects, fee categories, admission year and point activities are managed in the app
 // (Settings page) — their starting values are the DEFAULT_* lists below.
 import { TODAY, parseD } from '../lib/utils.js';
-import { subjects } from '../lib/school.js';
+import { periodCount, subjects, timetableFor } from '../lib/school.js';
 
 export const SUBJ = ["mal", "eng", "ara", "mat", "sci", "soc"]; // ids of the default subjects (sample data)
 
@@ -13,6 +13,9 @@ export const DEFAULT_CLASSES = [
 ];
 export const DEFAULT_SETTINGS = {
   admission_year: 2027,
+  academic_year: "2026-27",
+  attendance_mode: "daily",
+  periods: null, // filled below
   subjects: [
     { id: "mal", name: { en: "Malayalam", ml: "മലയാളം" } },
     { id: "eng", name: { en: "English", ml: "ഇംഗ്ലീഷ്" } },
@@ -27,33 +30,42 @@ export const DEFAULT_SETTINGS = {
   ],
 };
 
-export const PTIMES = ["9:30", "10:15", "11:15", "12:00", "1:45", "2:30"];
 
 export const FEE_MONTHS = ["2026-06", "2026-07", "2026-08", "2026-09", "2026-10", "2026-11", "2026-12", "2027-01", "2027-02", "2027-03"];
 
 export const CURM = TODAY.slice(0, 7) < FEE_MONTHS[0] ? FEE_MONTHS[0] : TODAY.slice(0, 7) > FEE_MONTHS[9] ? FEE_MONTHS[9] : TODAY.slice(0, 7);
 
 
-export const EXAMS = [
-  { id: "ut1", name: { en: "Unit Test 1", ml: "യൂണിറ്റ് ടെസ്റ്റ് 1" }, max: 50, date: "2026-07-15" },
-  { id: "t1", name: { en: "First Term Exam", ml: "ഒന്നാം പാദവാർഷിക പരീക്ഷ" }, max: 100, date: "2026-08-20" },
-  { id: "ut2", name: { en: "Unit Test 2", ml: "യൂണിറ്റ് ടെസ്റ്റ് 2" }, max: 50, date: "2026-10-28" },
-  { id: "t2", name: { en: "Second Term Exam", ml: "രണ്ടാം പാദവാർഷിക പരീക്ഷ" }, max: 100, date: "2026-12-14", end: "2026-12-22" },
-  { id: "ut3", name: { en: "Unit Test 3", ml: "യൂണിറ്റ് ടെസ്റ്റ് 3" }, max: 50, date: "2027-01-28" },
-  { id: "an", name: { en: "Annual Exam", ml: "വാർഷിക പരീക്ഷ" }, max: 100, date: "2027-03-02", end: "2027-03-12" }
+// Default exams for a new install (managed in the app afterwards: Marks & exams → Manage exams)
+export const DEFAULT_EXAMS = [
+  { id: "ut1", name: { en: "Unit Test 1", ml: "യൂണിറ്റ് ടെസ്റ്റ് 1" }, max: 50, date: "2026-07-15", year: "2026-27" },
+  { id: "t1", name: { en: "First Term Exam", ml: "ഒന്നാം പാദവാർഷിക പരീക്ഷ" }, max: 100, date: "2026-08-20", year: "2026-27" },
+  { id: "ut2", name: { en: "Unit Test 2", ml: "യൂണിറ്റ് ടെസ്റ്റ് 2" }, max: 50, date: "2026-10-28", year: "2026-27" },
+  { id: "t2", name: { en: "Second Term Exam", ml: "രണ്ടാം പാദവാർഷിക പരീക്ഷ" }, max: 100, date: "2026-12-14", end: "2026-12-22", year: "2026-27" },
+  { id: "ut3", name: { en: "Unit Test 3", ml: "യൂണിറ്റ് ടെസ്റ്റ് 3" }, max: 50, date: "2027-01-28", year: "2026-27" },
+  { id: "an", name: { en: "Annual Exam", ml: "വാർഷിക പരീക്ഷ" }, max: 100, date: "2027-03-02", end: "2027-03-12", year: "2026-27" }
+];
+export const DEFAULT_PERIODS = [
+  { start: "09:30", end: "10:15" }, { start: "10:15", end: "11:00" }, { start: "11:15", end: "12:00" },
+  { start: "12:00", end: "12:45" }, { start: "13:45", end: "14:30" }, { start: "14:30", end: "15:15" },
 ];
 
 export const ROLES = ["chief", "patron", "advisor", "president", "secretary", "treasurer", "principal", "director", "exec"];
 
 export const PATRON_ROLES = ["chief", "patron", "advisor"];
 
-// Simple rotating timetable from the current subject list (replace with a real timetable table later).
+// Subjects for each period of a class on a date: from the class timetable (Timetable page).
+// Classes with no timetable yet fall back to a simple rotation of the subject list.
 export function timetable(cls, dateStr) {
   const wd = parseD(dateStr).getDay();
+  if (wd === 0) return null;
+  const n = periodCount();
+  const rows = timetableFor(cls);
+  if (rows.length) return Array.from({ length: n }, (_, i) => rows.find((r) => r.wd === wd && r.p === i + 1)?.sub || null);
   const subs = subjects();
-  if (wd === 0 || !subs.length) return null;
+  if (!subs.length) return null;
   const off = [...String(cls)].reduce((a, ch) => a + ch.charCodeAt(0), 0) * 5 + wd;
-  return [0, 1, 2, 3, 4, 5].map((i) => subs[(i + off) % subs.length]);
+  return Array.from({ length: n }, (_, i) => subs[(i + off) % subs.length]);
 }
 
 // Academic year used for "overall" ranking
@@ -77,3 +89,5 @@ export const DEFAULT_POINT_CATS = [
 ];
 
 export const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
+
+DEFAULT_SETTINGS.periods = DEFAULT_PERIODS;

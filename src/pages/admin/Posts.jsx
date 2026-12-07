@@ -9,17 +9,18 @@ import { TODAY, addDays, uid } from '../../lib/utils.js';
 export function Posts() {
   const { state, dispatch, t, toast } = useApp();
   const [fl, setFl] = useState("all");
-  const blank = { type: "homework", cls: classIds()[0] || "all", sub: subjects()[0] || "", title: "", body: "", due: addDays(TODAY, 2) };
+  const blank = { type: "homework", cls: classIds()[0] || "all", sub: subjects()[0] || "", title: "", body: "", link: "", pinned: false, due: addDays(TODAY, 2) };
   const [fm, setFm] = useState(blank);
   const [err, setErr] = useState(false);
   const set = (k, v) => setFm({ ...fm, [k]: v });
   const submit = (e) => {
     e.preventDefault();
-    if (!fm.title.trim()) {
+    const link = fm.link.trim();
+    if (!fm.title.trim() || (link && !/^https?:\/\/\S+$/i.test(link))) {
       setErr(true);
       return;
     }
-    dispatch({ type: "POST", post: { id: uid(), type: fm.type, cls: fm.cls, sub: fm.type === "notice" ? null : fm.sub, title: fm.title.trim(), body: fm.body.trim(), date: TODAY, due: fm.type === "homework" ? fm.due : null } });
+    dispatch({ type: "POST", post: { id: uid(), type: fm.type, cls: fm.cls, sub: fm.type === "notice" ? null : fm.sub, title: fm.title.trim(), body: fm.body.trim(), link: link || null, pinned: !!fm.pinned, date: TODAY, due: fm.type === "homework" ? fm.due : null } });
     setFm({ ...blank, type: fm.type, cls: fm.cls });
     setErr(false);
     toast(t("posted"));
@@ -52,6 +53,13 @@ export function Posts() {
           <Field label={t("details")}>
             <textarea className="fld" rows="3" value={fm.body} onChange={(e) => set("body", e.target.value)} />
           </Field>
+          <Field label={t("link_opt")} err={err && fm.link.trim() && !/^https?:\/\/\S+$/i.test(fm.link.trim()) ? t("link_invalid") : null}>
+            <input type="url" inputMode="url" className="fld" placeholder="https://drive.google.com/…" value={fm.link} onChange={(e) => set("link", e.target.value)} />
+          </Field>
+          <label className="flex items-center gap-2 text-sm text-slate-700 min-h-[32px]">
+            <input type="checkbox" className="w-4 h-4 accent-navy-700" checked={fm.pinned} onChange={(e) => set("pinned", e.target.checked)} />
+            {t("pin_top")}
+          </label>
           {fm.type === "homework" && (
               <Field label={t("due_date")}>
                 <input type="date" className="fld" value={fm.due} min={TODAY} onChange={(e) => set("due", e.target.value)} />

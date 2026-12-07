@@ -124,6 +124,35 @@ export function reducer(s, a) {
     case 'PCAT_DEL':
       n = { ...s, pointCats: s.pointCats.filter((c) => c.id !== a.id) };
       break;
+    // ── exams, timetable, promotion ──
+    case 'EXAM_SAVE':
+      n = { ...s, exams: [...(s.exams || []).filter((x) => x.id !== a.e.id), a.e] };
+      break;
+    case 'EXAM_DEL': {
+      const marks = { ...s.marks };
+      delete marks[a.id];
+      n = { ...s, exams: (s.exams || []).filter((x) => x.id !== a.id), marks };
+      break;
+    }
+    case 'POST_PIN':
+      n = { ...s, posts: s.posts.map((x) => (x.id === a.id ? { ...x, pinned: a.pinned } : x)) };
+      break;
+    case 'TT_SAVE': // replace the whole weekly timetable of one class
+      n = { ...s, timetable: [...(s.timetable || []).filter((r) => r.cls !== a.cls), ...a.rows] };
+      break;
+    case 'PROMOTE': { // move students to another class with new roll numbers (after the existing ones)
+      let roll = Math.max(0, ...s.students.filter((x) => x.cls === a.to && !a.ids.includes(x.id)).map((x) => x.roll));
+      const order = s.students.filter((x) => a.ids.includes(x.id)).sort((x, y) => x.roll - y.roll).map((x) => x.id);
+      const newRoll = Object.fromEntries(order.map((id) => [id, ++roll]));
+      n = {
+        ...s,
+        students: s.students.map((x) => (a.ids.includes(x.id)
+          ? { ...x, cls: a.to, roll: newRoll[x.id], history: [{ year: a.year, cls: x.cls, note: a.note }, ...(x.history || [])] }
+          : x)),
+        settings: a.newYear ? { ...s.settings, academic_year: a.newYear } : s.settings,
+      };
+      break;
+    }
     case 'STUDENT_SAVE': { // add or edit a student; private = {aadhaar, medical} (staff only)
       const st = { ...a.s };
       if (a.priv) st.aadhaar_last4 = a.priv.aadhaar ? a.priv.aadhaar.slice(-4) : null;

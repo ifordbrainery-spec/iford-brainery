@@ -1,13 +1,14 @@
 // Small shared UI pieces: badges, cards, buttons, modal, form field, avatar, logo.
+import { useEffect } from 'react';
 import { Icon } from './Icon.jsx';
 import { useApp } from '../context.js';
 import { clamp, waLink } from '../lib/utils.js';
 
 export const BADGE = { green: "bg-emerald-50 text-emerald-700 ring-emerald-600/20", red: "bg-rose-50 text-rose-700 ring-rose-600/20", yellow: "bg-amber-50 text-amber-800 ring-amber-500/30", blue: "bg-navy-50 text-navy-700 ring-navy-500/20", gray: "bg-slate-100 text-slate-600 ring-slate-400/25", violet: "bg-violet-50 text-violet-700 ring-violet-600/20" };
 
-export const STC = { P: "green", A: "red", L: "yellow", paid: "green", pending: "red", overdue: "red", upcoming: "gray", na: "gray", applied: "blue", interview: "yellow", admitted: "green", waiting: "gray" };
+export const STC = { P: "green", A: "red", L: "yellow", E: "blue", paid: "green", pending: "red", overdue: "red", upcoming: "gray", na: "gray", applied: "blue", interview: "yellow", admitted: "green", waiting: "gray" };
 
-export const STK = { P: "present", A: "absent", L: "late", applied: "st_applied", interview: "st_interview", admitted: "st_admitted", waiting: "st_waiting" };
+export const STK = { P: "present", A: "absent", L: "late", E: "leave", applied: "st_applied", interview: "st_interview", admitted: "st_admitted", waiting: "st_waiting" };
 
 export const Badge = ({ k = "gray", children }) => (
   <span className={"inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset whitespace-nowrap " + BADGE[k]}>
@@ -48,7 +49,15 @@ export const Avatar = ({ name, photo, size = 40 }) => {
   );
 };
 
-export const Modal = ({ open, onClose, title, children, wide }) => open ? (
+// Escape closes the top-most dialog
+function useEscape(onClose) {
+  useEffect(() => {
+    const k = (e) => { if (e.key === 'Escape') onClose?.(); };
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  }, [onClose]);
+}
+const ModalBox = ({ onClose, title, children, wide }) => { useEscape(onClose); return (
   <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-navy-900/50 sm:p-4" onClick={onClose}>
     <div role="dialog" aria-modal="true" className={"fade bg-white w-full rounded-t-3xl sm:rounded-2xl shadow-2xl max-h-[92vh] flex flex-col " + (wide ? "sm:max-w-3xl" : "sm:max-w-lg")} onClick={(e) => e.stopPropagation()}>
       <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-slate-100">
@@ -60,7 +69,8 @@ export const Modal = ({ open, onClose, title, children, wide }) => open ? (
       <div className="overflow-y-auto p-5">{children}</div>
     </div>
   </div>
-) : null;
+); };
+export const Modal = ({ open, ...p }) => (open ? <ModalBox {...p} /> : null);
 
 export const Seg = ({ opts, val, on }) => (
   <div className="inline-flex rounded-xl bg-slate-100 p-1 gap-1 max-w-full overflow-x-auto noscroll">

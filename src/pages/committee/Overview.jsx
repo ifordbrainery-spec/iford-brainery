@@ -1,16 +1,15 @@
 import { admissionYear } from '../../lib/school.js';
-import { classIds, monthlyRate } from '../../lib/school.js';
+import { classIds, exams, monthlyRate } from '../../lib/school.js';
 // Committee members: read-only overview of the whole institution.
-import { useMemo } from 'react';
 import { Icon } from '../../components/Icon.jsx';
 import { LineChart } from '../../components/charts.jsx';
 import { Leaderboard } from '../../components/points.jsx';
 import { PostList } from '../../components/PostList.jsx';
 import { Avatar, Badge, Card, Empty, H, Meter, STC, STK, Stat } from '../../components/ui.jsx';
 import { useApp, useFmt } from '../../context.js';
-import { CURM, EXAMS, FEE_MONTHS } from '../../data/constants.js';
+import { CURM, FEE_MONTHS } from '../../data/constants.js';
 import { TODAY, money } from '../../lib/utils.js';
-import { examRows, examSubjects, feeOf, subjAvg } from '../../store/selectors.js';
+import { attPct, examRows, examSubjects, feeOf, subjAvg } from '../../store/selectors.js';
 
 export function CommitteeOverview({ go }) {
   const { state, D, t, tx } = useApp();
@@ -18,25 +17,13 @@ export function CommitteeOverview({ go }) {
   const studs = state.students;
   const byCls = (c) => studs.filter((s) => s.cls === c);
 
-  // attendance: share of marked periods that were present or late
-  const att = useMemo(() => {
-    const day = {}; const month = {};
-    Object.entries(state.attendance).forEach(([k, rec]) => {
-      const [d, c] = k.split('|');
-      const m = d.slice(0, 7);
-      Object.values(rec).forEach((v) => {
-        const ok = v !== 'A' ? 1 : 0;
-        for (const key of [d + '|' + c, d]) { (day[key] ||= [0, 0]); day[key][0] += ok; day[key][1]++; }
-        (month[m] ||= [0, 0]); month[m][0] += ok; month[m][1]++;
-      });
-    });
-    return { day, month };
-  }, [state.attendance]);
-  const pct = (x) => (x && x[1] ? (x[0] / x[1]) * 100 : null);
+  // attendance by day (daily mark or periods); leave days don't count against students
   const days = D.days.slice(-20);
-  const today = pct(att.day[TODAY]);
-  const thisMonth = pct(att.month[TODAY.slice(0, 7)]);
-  const months = Object.keys(att.month).sort();
+  const active0 = classIds().filter((c) => byCls(c).length);
+  const today = attPct(studs.map((s) => D.dayOf(s.id, TODAY))).pct;
+  const monthPct = (ym) => attPct(studs.flatMap((s) => D.days.filter((d) => d.startsWith(ym)).map((d) => D.dayOf(s.id, d)))).pct;
+  const thisMonth = monthPct(TODAY.slice(0, 7));
+  const months = [...new Set(D.days.map((d) => d.slice(0, 7)))].sort();
 
   // fees (up to the current month)
   const monthsSoFar = FEE_MONTHS.filter((m) => m <= CURM).length;
@@ -50,7 +37,7 @@ export function CommitteeOverview({ go }) {
   const outstanding = studs.reduce((a, s) => a + feeOf(s, D.paid).due, 0);
 
   // academics: latest exam that has marks
-  const exam = [...EXAMS].reverse().find((e) => Object.keys(state.marks[e.id] || {}).length);
+  const exam = [...exams()].reverse().find((e) => Object.keys(state.marks[e.id] || {}).length);
   const active = classIds().filter((c) => byCls(c).length);
   const acad = exam && active.map((c) => {
     const rows = examRows(state, exam.id, c).filter((r) => r.pct != null);
@@ -91,13 +78,13 @@ export function CommitteeOverview({ go }) {
         <Card c="p-5 lg:col-span-2">
           <H>{t('att_trend_20')}</H>
           <LineChart labels={days.map((d) => d.slice(8) + '/' + d.slice(5, 7))} min={60} max={100}
-            series={active.map((c, i) => ({ name: t('cls' + c), color: ['#36429c', '#0f766e', '#b45309', '#be123c', '#6d28d9', '#0369a1'][i % 6], values: days.map((d) => pct(att.day[d + '|' + c])) }))} />
+            series={active.map((c, i) => ({ name: t('cls' + c), color: ['#36429c', '#0f766e', '#b45309', '#be123c', '#6d28d9', '#0369a1'][i % 6], values: days.map((d) => D.classDay(c, d).pct) }))} />
         </Card>
         <Card c="p-5">
           <H>{t('att_by_month')}</H>
           <div className="space-y-3">
             {months.map((m) => {
-              const v = pct(att.month[m]);
+              const v = monthPct(m);
               return (
                 <div key={m}>
                   <div className="flex justify-between text-sm mb-1"><span className="font-medium">{f.m(m)}</span><span className="font-bold tabular-nums">{pctTxt(v)}</span></div>

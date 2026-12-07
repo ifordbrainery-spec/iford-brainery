@@ -1,3 +1,4 @@
+import { examMax } from '../../lib/school.js';
 import { examSubjects } from '../../store/selectors.js';
 import { classOpts } from '../../lib/school.js';
 import { useState } from 'react';
@@ -9,7 +10,8 @@ import { Avatar, Badge, Btn, Card, Empty, Modal, SBadge, Seg, WaBtn } from '../.
 import { useApp, useFmt } from '../../context.js';
 import { feeMsg } from '../../lib/messages.js';
 import { TODAY, uid } from '../../lib/utils.js';
-import { dayStat, examRows, examsWith, feeOf } from '../../store/selectors.js';
+import { dayMark, dayStat, examRows, examsWith, feeOf } from '../../store/selectors.js';
+import { ProgressCardButton } from '../../components/ProgressCard.jsx';
 import { StudentForm } from '../../components/StudentForm.jsx';
 import { addrText, maskAadhaar, waNumber } from '../../lib/students.js';
 
@@ -139,9 +141,10 @@ export function StudentProfile({ sid, onClose }) {
         )}
       {tab === "acad" && (
           <div className="space-y-5">
+            <div className="flex justify-end"><ProgressCardButton sids={[s.id]} /></div>
             <ol className="relative border-s-2 border-navy-100 ms-2 space-y-3">
-              {s.history.map((h) => (
-                  <li key={h.year} className="ms-4">
+              {s.history.map((h, hi) => (
+                  <li key={hi} className="ms-4">
                     <div className="absolute -start-[7px] w-3 h-3 rounded-full bg-navy-500 mt-1.5" />
                     <div className="text-sm font-semibold">{h.year} · {t("cls" + h.cls)}</div>
                     <div className="text-sm text-slate-500">{tx(h.note)}</div>
@@ -165,7 +168,7 @@ export function StudentProfile({ sid, onClose }) {
                               {profSubs.map((k) => (
                                   <td key={k} className="py-2 pr-2 tabular-nums">
                                     {r.sm[k]}
-                                    <span className="text-slate-400">/{e.max}</span>
+                                    <span className="text-slate-400">/{examMax(e, s.cls, k)}</span>
                                   </td>
                                 ))}
                               <td className="py-2 pr-2 tabular-nums font-semibold">{Math.round(r.pct)}</td>
@@ -182,8 +185,8 @@ export function StudentProfile({ sid, onClose }) {
         )}
       {tab === "att" && (
           <div>
-            <div className="grid grid-cols-3 gap-3 mb-4">
-              {[["P", a.P], ["L", a.L], ["A", a.A]].map(([k, v]) => (
+            <div className="grid grid-cols-4 gap-2 mb-4">
+              {[["P", a.P], ["L", a.L], ["A", a.A], ["E", a.E]].map(([k, v]) => (
                   <div key={k} className="rounded-xl bg-slate-50 p-3 text-center">
                     <div className="text-2xl font-extrabold text-navy-900">{v}</div>
                     <SBadge st={k} />
@@ -198,9 +201,10 @@ export function StudentProfile({ sid, onClose }) {
                       <span className="w-28 shrink-0 text-slate-500">
                         {f.d(d, { weekday: "short", day: "numeric", month: "short" })}
                       </span>
-                      <div className="flex gap-1">
-                        {st.map((v, i) => (
-                            <span key={i} title={t("period") + " " + (i + 1)} className={"w-7 h-7 rounded-md grid place-items-center text-[11px] font-bold " + (v === "P" ? "bg-emerald-100 text-emerald-700" : v === "A" ? "bg-rose-100 text-rose-700" : v === "L" ? "bg-amber-100 text-amber-800" : "bg-slate-100 text-slate-400")}>
+                      <div className="flex gap-1 items-center">
+                        {D.dayOf(s.id, d) && <SBadge st={D.dayOf(s.id, d)} />}
+                        {!dayMark(state, s.id, s.cls, d) && st.map((v, i) => (
+                            <span key={i} title={t("period") + " " + (i + 1)} className={"w-7 h-7 rounded-md grid place-items-center text-[11px] font-bold " + (v === "P" ? "bg-emerald-100 text-emerald-700" : v === "E" ? "bg-sky-100 text-sky-700" : v === "A" ? "bg-rose-100 text-rose-700" : v === "L" ? "bg-amber-100 text-amber-800" : "bg-slate-100 text-slate-400")}>
                               {i + 1}
                             </span>
                           ))}

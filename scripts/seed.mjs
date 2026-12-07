@@ -35,6 +35,8 @@ if (force) {
     const { error } = await db.from(t).delete().not('created_at', 'is', null);
     if (error) throw new Error(`clear ${t}: ${error.message}`);
   }
+  const { error: ttErr } = await db.from('timetable').delete().neq('class', '');
+  if (ttErr) throw new Error(`clear timetable: ${ttErr.message}`);
 }
 
 const s = makeSeed();
@@ -48,6 +50,14 @@ for (const [t, rows] of [
   const { error } = await db.from(t).upsert(rows);
   if (error) throw new Error(`${t}: ${error.message}`);
 }
+// exams with their subjects & max marks per class (upgrade 005)
+{
+  const { error } = await db.from('exams').upsert(s.exams.map((e, i) => ({ id: e.id, name: e.name, start_date: e.date || null, end_date: e.end || null, academic_year: e.year || null, default_max: e.max || 100, sort: e.sort ?? i + 1 })));
+  if (error) throw new Error(`exams: ${error.message}`);
+  const { error: dErr } = await db.from('exam_subjects').delete().in('exam_id', s.exams.map((e) => e.id));
+  if (dErr) throw new Error(`exam_subjects: ${dErr.message}`);
+  await insert('exam_subjects', s.exams.flatMap((e) => Object.entries(e.subjects || {}).flatMap(([cls, l]) => l.map((x, i) => ({ exam_id: e.id, class: cls, subject: x.sub, max_marks: x.max, sort: i })))));
+}
 await insert('students', s.students.map((x) => ({
   id: x.id, class: x.cls, roll: x.roll, name: x.name, dob: x.dob, blood: x.blood, address: x.address,
   father: x.father, mother: x.mother, phone: x.phone, emergency: x.emergency, photo: x.photo, batch: x.batch || null, history: x.history,
@@ -55,7 +65,8 @@ await insert('students', s.students.map((x) => ({
 })));
 await insert('student_private', Object.entries(s.private || {}).map(([sid, p]) => ({ student_id: sid, aadhaar: p.aadhaar || null, medical_notes: p.medical || null })));
 await insert('committee', s.committee.map((m) => ({ id: m.id, role: m.role, name: m.name, phone: m.phone, photo: m.photo, msg: m.msg })));
-await insert('posts', s.posts.map((p) => ({ id: p.id, type: p.type, class: p.cls, subject: p.sub || null, title: p.title, body: p.body, date: p.date, due: p.due || null })));
+await insert('posts', s.posts.map((p) => ({ id: p.id, type: p.type, class: p.cls, subject: p.sub || null, title: p.title, body: p.body, date: p.date, due: p.due || null, link: p.link || null, pinned: !!p.pinned })));
+await insert('timetable', (s.timetable || []).map((r) => ({ class: r.cls, weekday: r.wd, period: r.p, subject: r.sub || null, teacher: r.teacher || null })));
 await insert('applicants', s.applicants.map((a) => ({ id: a.id, name: a.name, class: a.cls, prev_school: a.prev, dob: a.dob, parent: a.parent, phone: a.phone, address: a.address, status: a.status, applied_on: a.date, year: a.year || null })));
 const att = [];
 for (const [k, rec] of Object.entries(s.attendance)) {

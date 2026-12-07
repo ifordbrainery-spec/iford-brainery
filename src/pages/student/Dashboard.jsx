@@ -1,7 +1,8 @@
-import { PostList } from '../../components/PostList.jsx';
+import { PostList, postsFor } from '../../components/PostList.jsx';
+import { periodTime } from '../../lib/school.js';
 import { Avatar, Badge, Card, Empty, H, Meter, SBadge, Stat } from '../../components/ui.jsx';
 import { useApp, useFmt } from '../../context.js';
-import { PTIMES, timetable } from '../../data/constants.js';
+import { timetable } from '../../data/constants.js';
 import { TODAY, addDays } from '../../lib/utils.js';
 import { dayStat, examRows, examsWith, lastExamOf } from '../../store/selectors.js';
 
@@ -14,6 +15,7 @@ export function StudentDash({ sid }) {
   const st = dayStat(state, sid, s.cls, TODAY);
   const le = lastExamOf(state, sid, s.cls);
   const hw = state.posts.filter((p) => p.type === "homework" && (p.cls === s.cls || p.cls === "all") && (!p.due || p.due >= addDays(TODAY, -3)));
+  const notices = postsFor(state.posts, s.cls, ['notice']).slice(0, 3);
   const left = hw.filter((p) => !state.done[sid + "|" + p.id]).length;
   return (
     <div className="space-y-4">
@@ -39,9 +41,9 @@ export function StudentDash({ sid }) {
               <ol className="space-y-2">
                 {tt.map((k, i) => (
                     <li key={i} className="grid grid-cols-[3.6rem_1fr_auto] items-center gap-3 rounded-xl px-3 py-2.5 bg-slate-50">
-                      <span className="text-lg font-extrabold text-navy-800 tabular-nums">{PTIMES[i]}</span>
+                      <span className="text-lg font-extrabold text-navy-800 tabular-nums">{periodTime(i) || 'P' + (i + 1)}</span>
                       <span className="min-w-0">
-                        <span className="block font-semibold text-sm">{t("sub_" + k)}</span>
+                        <span className="block font-semibold text-sm">{k ? t("sub_" + k) : "—"}</span>
                         <span className="block text-xs text-slate-500">{t("period")} {i + 1}</span>
                       </span>
                       {st[i] ? (<SBadge st={st[i]} />) : (<span />)}
@@ -52,6 +54,7 @@ export function StudentDash({ sid }) {
         </Card>
         <Card c="p-5"><H>{t("todo")}</H><PostList posts={hw} sid={sid} /></Card>
       </div>
+      <Card c="p-5"><H>{t("recent_notices")}</H><PostList posts={notices} /></Card>
       <Card c="p-5"><H>{t("results")}</H><ResultsTable sid={sid} /></Card>
     </div>
   );
@@ -80,7 +83,7 @@ export function ResultsTable({ sid }) {
               return (
                 <tr key={e.id} className="border-t border-slate-100">
                   <td className="py-2.5 pr-3 font-medium">{tx(e.name)}</td>
-                  <td className="py-2.5 pr-3 text-right tabular-nums">{r.total}/{e.max * 6}</td>
+                  <td className="py-2.5 pr-3 text-right tabular-nums">{r.total}/{r.maxTotal}</td>
                   <td className="py-2.5 pr-3 text-right tabular-nums font-semibold">{Math.round(r.pct)}</td>
                   <td className="py-2.5 pr-3 text-center">
                     <Badge k={r.pct >= 60 ? "green" : r.pct >= 40 ? "yellow" : "red"}>{r.grade}</Badge>

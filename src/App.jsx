@@ -18,6 +18,8 @@ import { Posts } from './pages/admin/Posts.jsx';
 import { Students } from './pages/admin/Students.jsx';
 import { Points } from './pages/admin/Points.jsx';
 import { MyPoints } from './pages/shared/MyPoints.jsx';
+import { Timetable } from './pages/shared/Timetable.jsx';
+import { NoticeBoard, StudyMaterials } from './pages/shared/ClassBoard.jsx';
 import { CommitteeNotices, CommitteeOverview, CommitteeRanking } from './pages/committee/Overview.jsx';
 import { NotificationBell, useBrowserAlerts } from './components/Notifications.jsx';
 import { Users } from './pages/admin/Users.jsx';
@@ -32,15 +34,16 @@ import { StudentDash } from './pages/student/Dashboard.jsx';
 import { DataService } from './services/dataService.js';
 import { supabase } from './services/supabaseClient.js';
 import { prepareAction, reducer } from './store/reducer.js';
+import { attPct, buildDays } from './store/selectors.js';
 
 const REMOTE = DataService.mode === 'supabase';
 
 // Sidebar / tab bar per portal: [page id, icon, label key]
 export const NAV = {
-  admin: [['dash', 'home', 'n_dash'], ['students', 'users', 'n_students'], ['att', 'calendar', 'n_att'], ['marks', 'chart', 'n_marks'], ['points', 'trophy', 'n_points'], ['fees', 'wallet', 'n_fees'], ['posts', 'megaphone', 'n_posts'], ['adm', 'userPlus', 'n_adm'], ['comm', 'landmark', 'n_comm_s'], ['users', 'userCog', 'n_users'], ['settings', 'settings', 'n_settings']],
-  parent: [['p_over', 'home', 'n_overview'], ['p_att', 'calendar', 'n_att'], ['p_marks', 'chart', 'n_pmarks'], ['p_points', 'trophy', 'n_ppoints'], ['p_fees', 'wallet', 'n_pfees'], ['comm', 'landmark', 'n_comm_s'], ['apply', 'userPlus', 'n_apply']],
-  committee: [['c_dash', 'home', 'n_overview_inst'], ['students', 'users', 'n_students'], ['fees', 'wallet', 'n_fees'], ['adm', 'userPlus', 'n_adm'], ['c_rank', 'trophy', 'n_points'], ['c_posts', 'megaphone', 'n_posts'], ['comm', 'landmark', 'n_comm_s']],
-  student: [['s_dash', 'home', 'n_dash'], ['s_an', 'trend', 'n_analysis'], ['s_points', 'trophy', 'n_ppoints'], ['s_att', 'calendar', 'n_att'], ['s_marks', 'chart', 'n_marks'], ['comm', 'landmark', 'n_comm_s']],
+  admin: [['dash', 'home', 'n_dash'], ['students', 'users', 'n_students'], ['att', 'calendar', 'n_att'], ['marks', 'chart', 'n_marks'], ['tt', 'table', 'n_tt'], ['points', 'trophy', 'n_points'], ['fees', 'wallet', 'n_fees'], ['posts', 'megaphone', 'n_posts'], ['adm', 'userPlus', 'n_adm'], ['comm', 'landmark', 'n_comm_s'], ['users', 'userCog', 'n_users'], ['settings', 'settings', 'n_settings']],
+  parent: [['p_over', 'home', 'n_overview'], ['p_att', 'calendar', 'n_att'], ['p_marks', 'chart', 'n_pmarks'], ['p_notice', 'pin', 'n_notice'], ['p_tt', 'table', 'n_tt'], ['p_mat', 'book', 'n_mat'], ['p_points', 'trophy', 'n_ppoints'], ['p_fees', 'wallet', 'n_pfees'], ['comm', 'landmark', 'n_comm_s'], ['apply', 'userPlus', 'n_apply']],
+  committee: [['c_dash', 'home', 'n_overview_inst'], ['students', 'users', 'n_students'], ['fees', 'wallet', 'n_fees'], ['adm', 'userPlus', 'n_adm'], ['c_rank', 'trophy', 'n_points'], ['c_posts', 'megaphone', 'n_posts'], ['c_tt', 'table', 'n_tt'], ['comm', 'landmark', 'n_comm_s']],
+  student: [['s_dash', 'home', 'n_dash'], ['s_notice', 'pin', 'n_notice'], ['s_tt', 'table', 'n_tt'], ['s_mat', 'book', 'n_mat'], ['s_an', 'trend', 'n_analysis'], ['s_points', 'trophy', 'n_ppoints'], ['s_att', 'calendar', 'n_att'], ['s_marks', 'chart', 'n_marks'], ['comm', 'landmark', 'n_comm_s']],
 };
 
 export const ls = {
@@ -156,14 +159,12 @@ function Shell({ initial, lang, setLang, fixedRole, profile, onSignOut }) {
     const byId = {};
     state.students.forEach((s) => { byId[s.id] = s; });
     const paid = new Set(state.payments.map((p) => `${p.sid}|${p.cat || 'tuition'}|${p.month}`));
-    const att = {};
+    // Attendance per student per day: the daily mark (period 0) wins, otherwise the periods decide.
+    const days = buildDays(state.attendance);
     const dset = new Set();
-    Object.entries(state.attendance).forEach(([k, rec]) => {
-      dset.add(k.slice(0, 10));
-      Object.entries(rec).forEach(([id, v]) => { const a = att[id] || (att[id] = { P: 0, A: 0, L: 0 }); a[v]++; });
-    });
-    const attStat = (id) => { const a = att[id] || { P: 0, A: 0, L: 0 }; const n = a.P + a.A + a.L; return { ...a, pct: n ? Math.round(((a.P + a.L) / n) * 100) : null }; };
-    return { byId, paid, days: [...dset].sort(), attStat, attPct: (id) => attStat(id).pct };
+    Object.values(days.byStudent).forEach((m) => Object.keys(m).forEach((d) => dset.add(d)));
+    const attStat = (id, ym) => attPct(Object.entries(days.byStudent[id] || {}).filter(([d]) => !ym || d.startsWith(ym)).map(([, v]) => v));
+    return { byId, paid, days: [...dset].sort(), dayOf: (id, d) => days.byStudent[id]?.[d] || null, classDay: days.classDay, attStat, attPct: (id) => attStat(id).pct };
   }, [state]);
 
   const canManage = !profile || profile.role === 'admin'; // committee editing is admin-only (matches RLS)
@@ -180,7 +181,8 @@ function Shell({ initial, lang, setLang, fixedRole, profile, onSignOut }) {
   const needsChild = (role === 'parent' || role === 'student') && curNav[0] !== 'comm' && curNav[0] !== 'apply';
 
   const P = {
-    dash: <AdminDash go={go} />, students: <Students />, att: <Attendance />, marks: <Marks />, fees: <Fees />, posts: <Posts />, adm: <Admissions />, comm: <Committee />, users: <Users />, settings: <Settings />, points: <Points />,
+    dash: <AdminDash go={go} />, students: <Students />, att: <Attendance />, marks: <Marks />, fees: <Fees />, posts: <Posts />, adm: <Admissions />, comm: <Committee />, users: <Users />, settings: <Settings />, points: <Points />, tt: <Timetable />, c_tt: <Timetable />,
+    p_notice: <NoticeBoard sid={cur} />, s_notice: <NoticeBoard sid={cur} />, p_tt: <Timetable sid={cur} key={'tt' + cur} />, s_tt: <Timetable sid={cur} key={'tt' + cur} />, p_mat: <StudyMaterials sid={cur} />, s_mat: <StudyMaterials sid={cur} />,
     p_points: <MyPoints sid={cur} />, s_points: <MyPoints sid={cur} />,
     c_dash: <CommitteeOverview go={go} />, c_rank: <CommitteeRanking />, c_posts: <CommitteeNotices />,
     p_over: <ParentOverview sid={cur} go={go} />, p_att: <AttCalendar sid={cur} />, p_marks: <ParentMarks sid={cur} key={cur} />, p_fees: <ParentFees sid={cur} />,

@@ -11,6 +11,11 @@ let cfg = {
   feeCats: [],          // [{ id: 'tuition', name: {en, ml}, kind: 'monthly' | 'once', amounts: { '7': 1500 } }]
   admissionYear: 2027,
   pointCats: [],        // [{ id, title: {en, ml}, group, points }]
+  exams: [],            // [{ id, name, date, end, year, max, subjects: { [cls]: [{ sub, max }] } }]
+  timetable: [],        // [{ cls, wd: 1-6, p: 1-8, sub, teacher }]
+  periods: [],          // [{ start: '9:30', end: '10:15' }]
+  academicYear: '2026-27',
+  attendanceMode: 'daily', // 'daily' (one mark per day) or 'period' (each period)
 };
 
 export function setSchool(state) {
@@ -20,8 +25,33 @@ export function setSchool(state) {
     feeCats: state.settings?.fee_categories || [],
     admissionYear: state.settings?.admission_year || new Date().getFullYear() + 1,
     pointCats: state.pointCats || [],
+    exams: [...(state.exams || [])].sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')) || (a.sort ?? 0) - (b.sort ?? 0)),
+    timetable: state.timetable || [],
+    periods: state.settings?.periods || [],
+    academicYear: state.settings?.academic_year || '2026-27',
+    attendanceMode: state.settings?.attendance_mode || 'daily',
   };
 }
+
+// ── exams ──
+export const academicYear = () => cfg.academicYear;
+export const allExams = () => cfg.exams;
+const byDate = (a, b) => String(a.date || '').localeCompare(String(b.date || '')) || (a.sort ?? 0) - (b.sort ?? 0);
+export const exams = () => cfg.exams.filter((e) => !e.year || e.year === cfg.academicYear).sort(byDate); // current academic year
+export const findExam = (id) => cfg.exams.find((e) => e.id === id);
+// subjects set up for this exam & class (empty → use the general subject list)
+export const examSetup = (exam, cls) => (exam?.subjects?.[cls] || []).filter((x) => x.sub);
+export const examMax = (exam, cls, sub) => examSetup(exam, cls).find((x) => x.sub === sub)?.max ?? exam?.max ?? 100;
+
+// ── timetable & periods ──
+export const periods = () => cfg.periods;
+export const periodCount = () => Math.max(1, cfg.periods.length || 6);
+// '13:45' → '1:45' (school hours, no am/pm)
+export const fmtTime = (v) => { const m = /^(\d{1,2}):(\d{2})$/.exec(v || ''); if (!m) return v || ''; const h = +m[1] % 12 || 12; return `${h}:${m[2]}`; };
+export const periodTime = (i) => fmtTime(cfg.periods[i]?.start);
+export const periodRange = (i) => (cfg.periods[i] ? `${fmtTime(cfg.periods[i].start)}–${fmtTime(cfg.periods[i].end)}` : '');
+export const timetableFor = (cls) => cfg.timetable.filter((r) => r.cls === cls);
+export const attendanceMode = () => cfg.attendanceMode;
 
 export const classList = () => cfg.classes;
 export const classIds = () => cfg.classes.map((c) => c.id);

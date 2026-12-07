@@ -169,6 +169,49 @@ with the defaults (Class 6, 7, 9; current subjects; monthly + exam fee; the samp
 turns the old fixed class/subject checks into a foreign key to `classes`, adds `payments.category`,
 `applicants.year` and `points.title`, and updates the notification triggers. It is safe to run twice.
 
+### Upgrade 005 — Academic suite
+
+**Existing database?** Run `supabase/upgrade_005_academic_suite.sql` once in the SQL Editor (after
+upgrades 001–004). It is safe to run twice. A fresh install only needs `schema.sql` (it has this as section 9).
+The upgrade also grants table permissions to `authenticated` (and read-only `classes` / `app_settings` /
+`committee` to `anon` for the public pages), so new tables don't give 403 errors. Row-level security still
+decides which rows each person sees.
+
+1. **Daily attendance** (*Attendance*): the default is **Daily**: one mark per student per day
+   (Present / Absent / Leave). **Period-wise** marking (P / L / A / Leave per period) still works, so a
+   school can use either one. Leave doesn't count against the attendance %. Parents and students see
+   this month's % and the year's %, day counts, and a colour calendar with the details for each day.
+   The default mode is set in Settings. A full-day absence sends the parent notification "Absent: Full day".
+2. **Exams & progress card** (*Marks & exams → Manage exams*):
+   - Create, edit or delete exams with English/Malayalam names, dates and an academic year.
+   - Set the subjects and max marks for each class. Marks entry shows "/max" for each subject and
+     won't accept more than the max.
+   - An exam that already has marks can't be deleted.
+   - *Class progress cards* (staff) and *Progress card* (parent/student, and the student profile) open a
+     printable A4 card: marks with grades, total, %, grade, rank, attendance, points, remarks and signature lines.
+     Use **Print / Save PDF** to print it or save it as a PDF.
+3. **Notice board** (*Homework & notices*): a notice can go to **All** or one class. It can have an
+   optional https link and can be **pinned** to the top (the pin can be removed later). Parents and students get
+   a *Notice board* page, and their dashboards show *Recent notices*.
+4. **Timetable & study materials**:
+   - *Timetable*: a weekly grid for each class (Mon–Sat × periods) with subject and teacher. Admins and
+     teachers edit it there. Parents, students and the committee only view it. Phones show one day at a time.
+   - Period times are set in Settings.
+   - *Homework & materials*: parents and students see homework and study material for their class,
+     with links.
+5. **Annual class promotion** (*Settings → Annual class promotion*, admin only):
+   - Choose the from-class and to-class, then tick all or some of the students and enter a history note.
+   - New roll numbers continue after any students already in the target class. The old class is added
+     to each student's history. Marks, attendance, fees and points don't change.
+   - Promote the highest class first (9 → 10, then 7 → 8, then 6 → 7).
+   - Tick *Change the academic year* only when you promote the last class. After that, Marks shows only
+     the new year's exams.
+   - This runs as one database transaction (`promote_students`).
+
+New tables: `exams`, `exam_subjects`, `timetable`. New columns: `posts.link` and `posts.pinned`.
+New settings: `academic_year`, `attendance_mode`, `periods`. Attendance now allows period 0 (the whole
+day) and status `E` (leave), and `marks.exam_id` now references `exams`.
+
 ### Who can see what (enforced in the database by RLS)
 
 | | Admin | Teacher | Committee | Parent | Student |
@@ -176,6 +219,8 @@ turns the old fixed class/subject checks into a foreign key to `classes`, adds `
 | Students, attendance, marks, fees, remarks | all | all | read | own child | self |
 | Aadhaar & medical notes | edit | edit | last 4 digits only | last 4 digits only | last 4 digits only |
 | Homework & notices | edit | edit | read | read | read + tick done |
+| Exams setup & timetable | edit | edit | read | read | read |
+| Class promotion, academic year | edit | — | — | — | — |
 | Points | add/delete | add/delete | read + leaderboard | own child + leaderboard totals | own + leaderboard totals |
 | Notifications | — | — | — | own children | own |
 | 2027 applications | all | all | read | can submit | — |
@@ -208,16 +253,17 @@ src/
   lib/                    i18n (Malayalam/English), date & money helpers, WhatsApp texts
   components/             UI kit, charts, icons, fee receipt, homework list, admission form,
                           points.jsx (quick buttons, leaderboard), Notifications.jsx (bell),
-                          StudentForm.jsx (add/edit student)
+                          StudentForm.jsx (add/edit student), ExamManager.jsx, ProgressCard.jsx (print)
   pages/
     admin/                Dashboard, Students, Attendance, Marks, Points, Fees, Posts, Admissions, Users
     parent/               Overview, Fees & notices
     student/              Dashboard, Analysis
     committee/            Institution overview (read-only)
     shared/MyPoints.jsx   parent/student points & rank
-    shared/               Attendance calendar, Marks & progress card
+    shared/               Attendance calendar, Marks & progress card, Timetable, ClassBoard (notices / materials)
     Committee.jsx, Login.jsx
-supabase/schema.sql       database, security rules, receipt numbers, photo bucket
+supabase/schema.sql       database, security rules, receipt numbers, photo bucket (sections 1–9)
+supabase/upgrade_005_academic_suite.sql   upgrade for an existing database
 supabase/functions/admin-users/   Edge Function: create login, reset password, remove login
 scripts/seed.mjs          loads the sample data into Supabase
 ```

@@ -1,7 +1,7 @@
 // Demo data generator: 57 students (classes 7 & 9), ~40 school days of period-wise attendance,
 // exam marks, fees, remarks, homework/notices, 2027 applicants and committee members.
 // Used by demo mode and by scripts/seed.mjs. Deterministic: same data on every run.
-import { CURM, DEFAULT_CLASSES, DEFAULT_POINT_CATS, DEFAULT_SETTINGS, EXAMS, FEE_MONTHS, SUBJ } from './constants.js';
+import { CURM, DEFAULT_CLASSES, DEFAULT_EXAMS, DEFAULT_PERIODS, DEFAULT_POINT_CATS, DEFAULT_SETTINGS, FEE_MONTHS, SUBJ } from './constants.js';
 import { setSchool } from '../lib/school.js';
 import { attendanceNotif, feeNotif, pointNotif, remarkNotif } from '../store/notify.js';
 import { TODAY, addDays, clamp, ds, pad, parseD, rng, uid } from '../lib/utils.js';
@@ -89,6 +89,13 @@ export function makeSeed() {
     const cs = students.filter((s) => s.cls === c);
     const dayAbs = {};
     cs.forEach((s) => dayAbs[s.id] = r() < (low[s.id] ? 0.14 : 0.03));
+    // the most recent 15 school days use daily marking (period 0: P / A / E-leave); older days are period-wise
+    if (days.indexOf(day) >= days.length - 15) {
+      const rec = {};
+      cs.forEach((s) => { rec[s.id] = dayAbs[s.id] ? (r() < 0.4 ? "E" : "A") : "P"; });
+      attendance[`${day}|${c}|0`] = rec;
+      return;
+    }
     for (let p = 1; p <= 6; p++) {
       if (day === TODAY && p > 3) continue;
       const rec = {};
@@ -99,7 +106,9 @@ export function makeSeed() {
     }
   }));
   const marks = {};
-  EXAMS.filter((e) => e.date <= TODAY).forEach((e) => {
+  // exams with subjects & max marks set up for classes 7 and 9 (class 6 has none yet)
+  const exams = DEFAULT_EXAMS.map((e, i) => ({ ...e, sort: i, subjects: Object.fromEntries(["7", "9"].map((c) => [c, SUBJ.map((sub) => ({ sub, max: e.max }))])) }));
+  exams.filter((e) => e.date <= TODAY).forEach((e) => {
     marks[e.id] = {};
     students.forEach((s) => {
       const o = {};
@@ -137,12 +146,13 @@ export function makeSeed() {
     }
   });
   const posts = [
-    { id: uid(), type: "notice", cls: "all", title: { en: "Second Term exams begin 14 December", ml: "രണ്ടാം പാദവാർഷിക പരീക്ഷ ഡിസംബർ 14-ന് ആരംഭിക്കും" }, body: { en: "The exam timetable is on the notice board. Exams end on 22 December.", ml: "പരീക്ഷാ ടൈംടേബിൾ നോട്ടീസ് ബോർഡിൽ ഉണ്ട്. ഡിസംബർ 22-ന് പരീക്ഷ അവസാനിക്കും." }, date: addDays(TODAY, -1) },
+    { id: uid(), type: "notice", cls: "all", pinned: true, title: { en: "Second Term exams begin 14 December", ml: "രണ്ടാം പാദവാർഷിക പരീക്ഷ ഡിസംബർ 14-ന് ആരംഭിക്കും" }, body: { en: "The exam timetable is on the notice board. Exams end on 22 December.", ml: "പരീക്ഷാ ടൈംടേബിൾ നോട്ടീസ് ബോർഡിൽ ഉണ്ട്. ഡിസംബർ 22-ന് പരീക്ഷ അവസാനിക്കും." }, date: addDays(TODAY, -1) },
     { id: uid(), type: "homework", cls: "7", sub: "mat", title: { en: "Exercise 4.2 — fractions (Q1–10)", ml: "അഭ്യാസം 4.2 — ഭിന്നസംഖ്യകൾ (ചോ. 1–10)" }, body: { en: "Show all working in the notebook.", ml: "എല്ലാ ഘട്ടങ്ങളും നോട്ട്ബുക്കിൽ എഴുതുക." }, date: TODAY, due: addDays(TODAY, 2) },
     { id: uid(), type: "homework", cls: "9", sub: "sci", title: { en: "Write a note on Newton’s laws of motion", ml: "ന്യൂട്ടന്റെ ചലന നിയമങ്ങളെക്കുറിച്ച് കുറിപ്പ് എഴുതുക" }, body: { en: "One page, with an everyday example for each law.", ml: "ഒരു പേജ്; ഓരോ നിയമത്തിനും ഒരു ദൈനംദിന ഉദാഹരണം." }, date: TODAY, due: addDays(TODAY, 3) },
     { id: uid(), type: "homework", cls: "7", sub: "ara", title: { en: "Memorise the vocabulary of lesson 6", ml: "പാഠം 6-ലെ പദങ്ങൾ മനഃപാഠമാക്കുക" }, body: { en: "Oral test on Tuesday.", ml: "ചൊവ്വാഴ്ച വാചിക പരീക്ഷ." }, date: addDays(TODAY, -1), due: addDays(TODAY, 3) },
     { id: uid(), type: "homework", cls: "9", sub: "eng", title: { en: "Essay: The book I love (200 words)", ml: "ഉപന്യാസം: എനിക്കിഷ്ടപ്പെട്ട പുസ്തകം (200 വാക്കുകൾ)" }, body: { en: "", ml: "" }, date: addDays(TODAY, -2), due: addDays(TODAY, 1) },
-    { id: uid(), type: "material", cls: "9", sub: "mat", title: { en: "Quadratic equations — revision sheet", ml: "ദ്വിമാന സമവാക്യങ്ങൾ — റിവിഷൻ ഷീറ്റ്" }, body: { en: "Collect the printed sheet from the office.", ml: "പ്രിന്റ് ചെയ്ത ഷീറ്റ് ഓഫീസിൽ നിന്ന് വാങ്ങുക." }, date: addDays(TODAY, -2) },
+    { id: uid(), type: "material", cls: "9", sub: "mat", link: "https://example.com/class9/quadratic-revision.pdf", title: { en: "Quadratic equations — revision sheet", ml: "ദ്വിമാന സമവാക്യങ്ങൾ — റിവിഷൻ ഷീറ്റ്" }, body: { en: "Collect the printed sheet from the office.", ml: "പ്രിന്റ് ചെയ്ത ഷീറ്റ് ഓഫീസിൽ നിന്ന് വാങ്ങുക." }, date: addDays(TODAY, -2) },
+    { id: uid(), type: "material", cls: "7", sub: "ara", link: "https://example.com/class7/arabic-lesson-6-words.pdf", title: { en: "Arabic lesson 6 — word list", ml: "അറബിക് പാഠം 6 — പദങ്ങളുടെ ലിസ്റ്റ്" }, body: { en: "Revise these words before Friday’s class.", ml: "വെള്ളിയാഴ്ചത്തെ ക്ലാസിന് മുമ്പ് ഈ പദങ്ങൾ പഠിക്കുക." }, date: addDays(TODAY, -1) },
     { id: uid(), type: "notice", cls: "all", title: { en: "Parent–teacher meeting, Saturday 12 December, 10 am", ml: "രക്ഷാകർതൃ–അധ്യാപക യോഗം ഡിസംബർ 12 ശനി, രാവിലെ 10" }, body: { en: "All parents are requested to attend.", ml: "എല്ലാ രക്ഷിതാക്കളും പങ്കെടുക്കണമെന്ന് അഭ്യർത്ഥിക്കുന്നു." }, date: addDays(TODAY, -3) },
     { id: uid(), type: "notice", cls: "all", title: { en: "Admissions for the 2027 academic year are open", ml: "2027 അധ്യയന വർഷത്തെ അഡ്മിഷൻ ആരംഭിച്ചു" }, body: { en: "Apply through the app or at the office.", ml: "ആപ്പ് വഴിയോ ഓഫീസിൽ നേരിട്ടോ അപേക്ഷിക്കാം." }, date: addDays(TODAY, -8) }
   ];
@@ -186,8 +196,15 @@ export function makeSeed() {
   const classes = DEFAULT_CLASSES.map((c) => ({ ...c }));
   const settings = JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
   const pointCats = DEFAULT_POINT_CATS.map((c) => ({ ...c }));
-  setSchool({ classes, settings, pointCats }); // fee notifications below need the fee categories
-  let seed = { v: 6, classes, settings, pointCats, seed: TODAY, students, attendance, marks, payments, seq, remarks, posts, applicants, committee, done: {}, points, notifications: [], notifRead: {}, private: priv };
+  setSchool({ classes, settings, pointCats, exams }); // fee notifications below need the fee categories
+  // weekly timetable for classes 7 and 9 (Mon–Sat × 6 periods), rotating the subjects
+  const TEACHER = { mal: "Sajna", eng: "Faisal", ara: "Rasheed", mat: "Shameer", sci: "Haseena", soc: "Jaleel" };
+  const timetable = [];
+  ["7", "9"].forEach((c, ci) => { for (let wd = 1; wd <= 6; wd++) for (let p = 1; p <= DEFAULT_PERIODS.length; p++) {
+    const sub = SUBJ[(p - 1 + wd * (ci ? 5 : 1) + ci * 2) % SUBJ.length];
+    timetable.push({ cls: c, wd, p, sub, teacher: TEACHER[sub] });
+  } });
+  let seed = { v: 7, classes, settings, pointCats, exams, timetable, seed: TODAY, students, attendance, marks, payments, seq, remarks, posts, applicants, committee, done: {}, points, notifications: [], notifRead: {}, private: priv };
   // recent events → parent notifications (as the database triggers would have created them)
   const at = (d) => d + 'T10:00:00';
   const since = addDays(TODAY, -12);

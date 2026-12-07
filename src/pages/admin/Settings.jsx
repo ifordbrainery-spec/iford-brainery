@@ -1,4 +1,5 @@
-// Admin → Settings: classes, admission year, subjects and fee categories — no code changes needed.
+// Admin → Settings: academic year, attendance & periods, class promotion, classes, admission year,
+// subjects and fee categories — no code changes needed.
 // Rules: a class with students can't be deleted; a subject with marks / a fee category with payments
 // is archived instead of deleted, so old results and receipts keep their names.
 import { useState } from 'react';
@@ -6,7 +7,8 @@ import { Icon } from '../../components/Icon.jsx';
 import { Badge, Btn, Card, Empty, Field, H, Modal, Seg } from '../../components/ui.jsx';
 import { useApp, useFmt } from '../../context.js';
 import { CURM, FEE_MONTHS } from '../../data/constants.js';
-import { classList } from '../../lib/school.js';
+import { classList, classOpts } from '../../lib/school.js';
+import { DEFAULT_PERIODS } from '../../data/constants.js';
 import { money } from '../../lib/utils.js';
 
 const slug = (v) => String(v || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 24);
@@ -120,6 +122,161 @@ function AdmissionYear() {
       <div className="flex gap-2 items-start">
         <input inputMode="numeric" maxLength={4} className="fld !w-32 text-lg font-bold" value={y} onChange={(e) => setY(e.target.value.replace(/\D/g, ''))} aria-label={t('adm_year')} />
         <Btn on={save} disabled={!ok || +y === +state.settings.admission_year}>{t('save')}</Btn>
+      </div>
+    </Card>
+  );
+}
+
+/* ---------------- academic year, attendance mode, periods ---------------- */
+const YEAR_RE = /^20\d{2}-\d{2}$/;
+export const nextAcademicYear = (y) => { const m = /^(20\d{2})-\d{2}$/.exec(y || ''); return m ? `${+m[1] + 1}-${String((+m[1] + 2) % 100).padStart(2, '0')}` : ''; };
+const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+function AcademicSetup() {
+  const { state, dispatch, t, toast } = useApp();
+  const [y, setY] = useState(state.settings.academic_year || '');
+  const [mode, setMode] = useState(state.settings.attendance_mode || 'daily');
+  const [ps, setPs] = useState(() => (state.settings.periods?.length ? state.settings.periods : DEFAULT_PERIODS).map((p) => ({ ...p })));
+  const yOk = YEAR_RE.test(y);
+  const psOk = ps.length >= 1 && ps.length <= 8 && ps.every((p) => TIME_RE.test(p.start) && TIME_RE.test(p.end) && p.start < p.end);
+  const setP = (i, k, v) => setPs((o) => o.map((p, j) => (j === i ? { ...p, [k]: v } : p)));
+  const addP = () => setPs((o) => {
+    const last = o[o.length - 1];
+    return [...o, { start: last?.end || '09:00', end: last?.end || '09:45' }];
+  });
+  const save = async () => {
+    if (!yOk || !psOk) return;
+    let ok = true;
+    if (y !== state.settings.academic_year) ok = (await dispatch({ type: 'SETTING_SAVE', key: 'academic_year', value: y })) && ok;
+    if (mode !== state.settings.attendance_mode) ok = (await dispatch({ type: 'SETTING_SAVE', key: 'attendance_mode', value: mode })) && ok;
+    if (JSON.stringify(ps) !== JSON.stringify(state.settings.periods)) ok = (await dispatch({ type: 'SETTING_SAVE', key: 'periods', value: ps })) && ok;
+    if (ok) toast(t('saved'));
+  };
+  return (
+    <Card c="p-5">
+      <H>{t('academic_setup')}</H>
+      <div className="space-y-4">
+        <Field label={t('academic_year')} err={y && !yOk ? t('year_format') : null}>
+          <input className="fld !w-40 text-lg font-bold" value={y} onChange={(e) => setY(e.target.value.trim())} placeholder="2026-27" />
+        </Field>
+        <p className="text-xs text-slate-500 -mt-2">{t('academic_year_help')}</p>
+        <div>
+          <div className="text-sm font-semibold text-slate-700 mb-1.5">{t('att_mode_default')}</div>
+          <Seg val={mode} on={setMode} opts={[['daily', t('mode_daily')], ['period', t('mode_period')]]} />
+          <p className="text-xs text-slate-500 mt-1.5">{t('att_mode_help')}</p>
+        </div>
+        <div>
+          <div className="text-sm font-semibold text-slate-700 mb-1.5">{t('periods_t')}</div>
+          <ol className="space-y-2">
+            {ps.map((p, i) => (
+              <li key={i} className="flex items-center gap-2">
+                <span className="w-9 text-sm font-bold text-navy-800">P{i + 1}</span>
+                <input type="time" className="fld !w-[8.5rem] !px-2.5" value={p.start} onChange={(e) => setP(i, 'start', e.target.value)} aria-label={`P${i + 1} ${t('start_time')}`} />
+                <span className="text-slate-400">–</span>
+                <input type="time" className="fld !w-[8.5rem] !px-2.5" value={p.end} onChange={(e) => setP(i, 'end', e.target.value)} aria-label={`P${i + 1} ${t('end_time')}`} />
+                {ps.length > 1 && i === ps.length - 1 && (
+                  <button onClick={() => setPs((o) => o.slice(0, -1))} className="w-10 h-10 grid place-items-center rounded-xl text-rose-600 hover:bg-rose-50" aria-label={t('remove')}><Icon n="trash" s={16} /></button>
+                )}
+              </li>
+            ))}
+          </ol>
+          {ps.length < 8 && <button onClick={addP} className="mt-2 inline-flex items-center gap-1.5 text-sm font-semibold text-navy-600 min-h-[36px]"><Icon n="plus" s={15} />{t('add_period')}</button>}
+          {!psOk && <p className="text-xs text-rose-600 mt-1">{t('periods_invalid')}</p>}
+          <p className="text-xs text-slate-500 mt-1">{t('periods_help')}</p>
+        </div>
+        <div className="flex justify-end"><Btn on={save} disabled={!yOk || !psOk}>{t('save')}</Btn></div>
+      </div>
+    </Card>
+  );
+}
+
+/* ---------------- annual class promotion ---------------- */
+function Promote() {
+  const { state, dispatch, t, tx, toast } = useApp();
+  const cls = classList();
+  const counts = Object.fromEntries(cls.map((c) => [c.id, state.students.filter((s) => s.cls === c.id).length]));
+  const firstWith = cls.find((c) => counts[c.id])?.id || cls[0]?.id;
+  // default: the highest class that has students → next class up, so the top class is promoted first
+  const withKids = cls.filter((c) => counts[c.id]);
+  const defFrom = withKids[withKids.length - 1]?.id || firstWith;
+  const [from, setFrom] = useState(defFrom);
+  const nextOf = (id) => { const i = cls.findIndex((c) => c.id === id); return cls[i + 1]?.id || ''; };
+  const [to, setTo] = useState(nextOf(defFrom));
+  const studs = state.students.filter((s) => s.cls === from).sort((a, b) => a.roll - b.roll);
+  const [sel, setSel] = useState(() => new Set(studs.map((s) => s.id)));
+  const curYear = state.settings.academic_year || '';
+  const [note, setNote] = useState({ en: 'Promoted', ml: 'ക്ലാസ് കയറ്റം' });
+  const [bump, setBump] = useState(true);
+  const [arm, setArm] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const pickFrom = (c) => { setFrom(c); setTo(nextOf(c)); setSel(new Set(state.students.filter((s) => s.cls === c).map((s) => s.id))); setArm(false); };
+  const toggle = (id) => setSel((o) => { const n = new Set(o); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  const all = studs.length > 0 && studs.every((s) => sel.has(s.id));
+  const ids = studs.filter((s) => sel.has(s.id)).map((s) => s.id);
+  const err = !to ? t('promote_pick_to') : to === from ? t('promote_same') : !ids.length ? t('promote_none') : null;
+  const occupied = to && to !== from ? counts[to] || 0 : 0;
+  const ny = nextAcademicYear(curYear);
+  const go = async () => {
+    if (err || busy) return;
+    if (!arm) { setArm(true); setTimeout(() => setArm(false), 4000); return; }
+    setBusy(true);
+    const ok = await dispatch({ type: 'PROMOTE', ids, to, year: curYear, note, newYear: bump && ny ? ny : null });
+    setBusy(false); setArm(false);
+    if (ok) toast(t('promoted_n').replace('{n}', ids.length));
+  };
+  return (
+    <Card c="p-5">
+      <H>{t('promote_t')}</H>
+      <p className="text-sm text-slate-500 mb-4">{t('promote_help')}</p>
+      <div className="grid sm:grid-cols-2 gap-3">
+        <Field label={t('from_class')}>
+          <select className="fld" value={from} onChange={(e) => pickFrom(e.target.value)}>
+            {classOpts(t).map(([id, lb]) => <option key={id} value={id}>{lb} ({counts[id] || 0})</option>)}
+          </select>
+        </Field>
+        <Field label={t('to_class')}>
+          <select className="fld" value={to} onChange={(e) => { setTo(e.target.value); setArm(false); }}>
+            <option value="">—</option>
+            {classOpts(t).filter(([id]) => id !== from).map(([id, lb]) => <option key={id} value={id}>{lb} ({counts[id] || 0})</option>)}
+          </select>
+        </Field>
+      </div>
+      {occupied > 0 && (
+        <div className="mt-3 rounded-xl bg-amber-50 text-amber-900 text-sm p-3 flex gap-2"><Icon n="alert" s={16} /><span>{t('promote_occupied').replace('{n}', occupied).replace('{cls}', t('cls' + to))}</span></div>
+      )}
+      <div className="mt-4 rounded-xl ring-1 ring-slate-200 overflow-hidden">
+        <label className="flex items-center gap-3 px-3 py-2.5 bg-slate-50 text-sm font-semibold cursor-pointer">
+          <input type="checkbox" className="w-4 h-4 accent-navy-700" checked={all} onChange={() => setSel(all ? new Set() : new Set(studs.map((s) => s.id)))} disabled={!studs.length} />
+          {t('select_all')} <span className="ml-auto text-slate-500 font-normal">{ids.length}/{studs.length}</span>
+        </label>
+        <ul className="max-h-64 overflow-y-auto divide-y divide-slate-100">
+          {studs.map((s) => (
+            <li key={s.id}>
+              <label className="flex items-center gap-3 px-3 py-2 text-sm cursor-pointer hover:bg-slate-50">
+                <input type="checkbox" className="w-4 h-4 accent-navy-700" checked={sel.has(s.id)} onChange={() => toggle(s.id)} />
+                <span className="w-7 text-slate-500 tabular-nums">{s.roll}</span><span className="font-medium">{tx(s.name)}</span>
+              </label>
+            </li>
+          ))}
+          {!studs.length && <li className="px-3 py-4 text-sm text-slate-500 text-center">{t('no_students_cls')}</li>}
+        </ul>
+      </div>
+      <div className="grid sm:grid-cols-2 gap-3 mt-4">
+        <Field label={t('history_note') + ' (English)'}><input className="fld" value={note.en} onChange={(e) => setNote({ ...note, en: e.target.value })} /></Field>
+        <Field label={t('history_note') + ' (മലയാളം)'}><input className="fld" value={note.ml} onChange={(e) => setNote({ ...note, ml: e.target.value })} /></Field>
+      </div>
+      {ny && (
+        <label className="mt-3 flex items-start gap-2.5 text-sm cursor-pointer">
+          <input type="checkbox" className="w-4 h-4 mt-0.5 accent-navy-700" checked={bump} onChange={(e) => setBump(e.target.checked)} />
+          <span>{t('promote_new_year').replace('{a}', curYear).replace('{b}', ny)}<span className="block text-xs text-slate-500">{t('promote_new_year_help')}</span></span>
+        </label>
+      )}
+      <p className="text-xs text-slate-500 mt-3 flex gap-1.5"><Icon n="alertc" s={14} />{t('promote_order')}</p>
+      <div className="mt-4 flex items-center justify-end gap-3 flex-wrap">
+        {err && <span className="text-sm text-rose-600">{err}</span>}
+        <Btn on={go} disabled={!!err || busy} kind={arm ? 'danger' : 'primary'}>
+          <Icon n="arrowR" s={16} />{arm ? t('promote_confirm').replace('{n}', ids.length) : t('promote_btn').replace('{n}', ids.length).replace('{cls}', to ? t('cls' + to) : '…')}
+        </Btn>
       </div>
     </Card>
   );
@@ -275,13 +432,13 @@ function FeeCategories() {
 }
 
 export function Settings() {
-  const { t } = useApp();
+  const { state, t } = useApp();
   return (
     <div className="space-y-5">
       <p className="text-slate-500 -mt-3">{t('settings_intro')}</p>
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-5 items-start">
-        <div className="space-y-5"><AdmissionYear /><Classes /></div>
-        <div className="space-y-5"><Subjects /><FeeCategories /></div>
+        <div className="space-y-5"><AcademicSetup key={state.settings.academic_year} /><AdmissionYear /><Classes /></div>
+        <div className="space-y-5"><Promote /><Subjects /><FeeCategories /></div>
       </div>
     </div>
   );

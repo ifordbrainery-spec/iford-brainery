@@ -7,8 +7,8 @@ const clsName = (s, lang) => findClass(s.cls)?.name?.[lang] || (lang === "ml" ? 
 export function absMsg(lang, s, d, ps, f) {
   const n = typeof s.name === "object" ? s.name[lang] : s.name;
   return lang === "ml"
-    ? `അസ്സലാമു അലൈക്കും. ${n} (${clsName(s, lang)}) ഇന്ന് ${f.d(d)} പീരിയഡ് ${ps.join(", ")} ഹാജരായിട്ടില്ല. — മനാറുൽ ഹുദാ ഐഫോഡ് ബ്രൈനറി`
-    : `Assalamu alaikum. ${n} (${clsName(s, lang)}) was absent on ${f.d(d)} for period(s) ${ps.join(", ")}. — Manarul Huda IFORD Brainery`;
+    ? `അസ്സലാമു അലൈക്കും. ${n} (${clsName(s, lang)}) ${f.d(d)} ${ps.includes(0) ? "" : "പീരിയഡ് " + ps.join(", ") + " "}ഹാജരായിട്ടില്ല. — മനാറുൽ ഹുദാ ഐഫോഡ് ബ്രൈനറി`
+    : `Assalamu alaikum. ${n} (${clsName(s, lang)}) was absent on ${f.d(d)}${ps.includes(0) ? "" : " for period(s) " + ps.join(", ")}. — Manarul Huda IFORD Brainery`;
 }
 
 export function feeMsg(lang, s, fe, f) {
