@@ -10,7 +10,7 @@ export async function requestAlerts() {
 
 export async function showAlert(title, body, tag) {
   if (!alertsAllowed()) return;
-  const opts = { body, tag, icon: '/favicon.svg', badge: '/favicon.svg' };
+  const opts = { body, tag, icon: '/icon-192.png', badge: '/favicon.png' };
   try {
     const reg = navigator.serviceWorker && (await navigator.serviceWorker.getRegistration());
     if (reg) { await reg.showNotification(title, opts); return; }

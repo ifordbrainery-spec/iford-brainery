@@ -212,6 +212,25 @@ New tables: `exams`, `exam_subjects`, `timetable`. New columns: `posts.link` and
 New settings: `academic_year`, `attendance_mode`, `periods`. Attendance now allows period 0 (the whole
 day) and status `E` (leave), and `marks.exam_id` now references `exams`.
 
+### App icon & branding
+
+The official logo appears in several places:
+- the app header, the login page, fee receipts, progress cards and fest print sheets (`src/assets/logo.png`);
+- the browser tab (`public/favicon.png`, `favicon-32.png`);
+- the home screen when installed.
+
+**Home-screen icons**
+- **Android:** uses `public/manifest.json` with `icon-192.png` and `icon-512.png`. The logo sits on navy with about 12% padding, so round or squircle masks don't crop it.
+- **iPhone/iPad:** uses `public/apple-touch-icon.png` (180×180).
+
+**To install:**
+- **Android Chrome:** ⋮ → *Add to Home screen / Install app*.
+- **iPhone Safari:** Share → *Add to Home Screen*.
+
+**To change the logo later:** replace these files with the same names and sizes:
+- `src/assets/logo.png` and `public/logo.png`, with transparent rounded corners;
+- the icon files above.
+
 ### Upgrade 006 — SPARENZA Fest management
 
 **SPARENZA Fest** in the admin menu has these tabs. Admins and teachers can add, edit and delete in every tab; the committee can only read.

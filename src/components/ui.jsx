@@ -1,5 +1,6 @@
 // Small shared UI pieces: badges, cards, buttons, modal, form field, avatar, logo.
 import { useEffect } from 'react';
+import logoUrl from '../assets/logo.png';
 import { Icon } from './Icon.jsx';
 import { useApp } from '../context.js';
 import { clamp, waLink } from '../lib/utils.js';
@@ -142,16 +143,7 @@ export const Empty = () => {
   return (<div className="text-sm text-slate-400 py-6 text-center">{t("none")}</div>);
 };
 
+// official institution logo (src/assets/logo.png; home-screen icons are in public/)
 export function Logo({ s = 42 }) {
-  return (
-    <svg width={s} height={s} viewBox="0 0 48 48" aria-hidden="true">
-      <rect width="48" height="48" rx="14" fill="#1e2761" />
-      <circle cx="24" cy="13" r="4.5" fill="#ffd166" />
-      <path d="M15 14.5 6 11M33 14.5 42 11M15 10.5 8 6M33 10.5 40 6" stroke="#ffd166" strokeWidth="1.6" strokeLinecap="round" opacity=".7" />
-      <path d="M19 19h10l-1.5 4h-7z" fill="#fff" />
-      <path d="M20.5 23h7L30 40H18z" fill="#fff" />
-      <path d="M14 40h20" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" />
-      <path d="M22.5 28h3v4h-3z" fill="#1e2761" />
-    </svg>
-  );
+  return <img src={logoUrl} width={s} height={s} alt="" aria-hidden="true" draggable="false" className="shrink-0 select-none" style={{ width: s, height: s }} />;
 }

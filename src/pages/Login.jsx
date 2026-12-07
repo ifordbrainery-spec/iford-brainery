@@ -47,7 +47,7 @@ export function Login({ lang, setLang }) {
       <div className="max-w-md mx-auto">
         <div className="flex justify-end mb-6"><LangToggle lang={lang} setLang={setLang} /></div>
         <div className="text-center text-white mb-6">
-          <div className="inline-block"><Logo s={64} /></div>
+          <div className="inline-block drop-shadow-xl"><Logo s={96} /></div>
           <h1 className="text-2xl font-extrabold mt-3">{t('app')}</h1>
           <p className="text-navy-100 text-sm mt-1">{t('tag')}</p>
         </div>
