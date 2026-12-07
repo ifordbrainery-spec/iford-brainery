@@ -41,7 +41,7 @@ export function StudentDash({ sid }) {
               <ol className="space-y-2">
                 {tt.map((k, i) => (
                     <li key={i} className="grid grid-cols-[3.6rem_1fr_auto] items-center gap-3 rounded-xl px-3 py-2.5 bg-slate-50">
-                      <span className="text-lg font-extrabold text-navy-800 tabular-nums">{periodTime(i) || 'P' + (i + 1)}</span>
+                      <span className="text-lg font-extrabold text-navy-800 tabular-nums">{periodTime(i, s.cls) || 'P' + (i + 1)}</span>
                       <span className="min-w-0">
                         <span className="block font-semibold text-sm">{k ? t("sub_" + k) : "—"}</span>
                         <span className="block text-xs text-slate-500">{t("period")} {i + 1}</span>

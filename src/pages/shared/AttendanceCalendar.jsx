@@ -100,7 +100,7 @@ export function AttCalendar({ sid }) {
               {periodsSel.map((v, i) => (
                 <li key={i} className="flex items-center gap-3 rounded-xl bg-slate-50 px-3 py-2.5">
                   <span className="w-9 h-9 rounded-lg bg-white ring-1 ring-slate-200 grid place-items-center text-xs font-bold text-navy-700">P{i + 1}</span>
-                  <span className="flex-1 min-w-0"><span className="block text-sm font-semibold">{tt?.[i] ? t('sub_' + tt[i]) : '—'}</span><span className="block text-xs text-slate-500">{periodTime(i)}</span></span>
+                  <span className="flex-1 min-w-0"><span className="block text-sm font-semibold">{tt?.[i] ? t('sub_' + tt[i]) : '—'}</span><span className="block text-xs text-slate-500">{periodTime(i, s.cls)}</span></span>
                   {v ? <SBadge st={v} /> : <Badge>{t('not_marked')}</Badge>}
                 </li>
               ))}

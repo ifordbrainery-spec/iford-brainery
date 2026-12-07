@@ -85,7 +85,7 @@ export const examsWith = (state, sid) => exams().filter((e) => {
 
 // Attendance codes: P present · A absent · L late · E leave (excused).
 // Period-wise marks use periods 1..n; daily marking uses period 0 ("full day").
-export const dayStat = (state, sid, cls, d) => Array.from({ length: periodCount() }, (_, i) => state.attendance[`${d}|${cls}|${i + 1}`]?.[sid] || null);
+export const dayStat = (state, sid, cls, d) => Array.from({ length: periodCount(cls) }, (_, i) => state.attendance[`${d}|${cls}|${i + 1}`]?.[sid] || null);
 export const dayMark = (state, sid, cls, d) => state.attendance[`${d}|${cls}|0`]?.[sid] || null;
 
 // One status for the day: the daily mark if there is one, else derived from the periods

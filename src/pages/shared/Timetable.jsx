@@ -16,7 +16,7 @@ export function Timetable({ sid }) {
   const fixed = sid ? D.byId[sid]?.cls : null;
   const [pick, setPick] = useState(() => firstClass(state.students));
   const cls = fixed || pick;
-  const n = periodCount();
+  const n = periodCount(cls);
   const rows = timetableFor(cls);
   const cellOf = (wd, p) => rows.find((r) => r.wd === wd && r.p === p);
   const [edit, setEdit] = useState(null); // draft: { 'wd|p': { sub, teacher } }
@@ -78,7 +78,7 @@ export function Timetable({ sid }) {
                 <ol className="space-y-2">
                   {Array.from({ length: n }, (_, i) => (
                     <li key={i} className={'grid grid-cols-[4.2rem_1fr] items-center gap-3 rounded-xl px-3 py-2.5 ' + (day === todayWd ? 'bg-navy-50/60' : 'bg-slate-50')}>
-                      <span className="leading-tight"><b className="block text-navy-800 tabular-nums">{periodTime(i) || 'P' + (i + 1)}</b><span className="text-[11px] text-slate-500">{t('period')} {i + 1}</span></span>
+                      <span className="leading-tight"><b className="block text-navy-800 tabular-nums">{periodTime(i, cls) || 'P' + (i + 1)}</b><span className="text-[11px] text-slate-500">{t('period')} {i + 1}</span></span>
                       <Cell wd={day} p={i + 1} />
                     </li>
                   ))}
@@ -98,7 +98,7 @@ export function Timetable({ sid }) {
                 <tbody>
                   {Array.from({ length: n }, (_, i) => (
                     <tr key={i} className="border-t border-slate-100 align-top">
-                      <td className="px-3 py-2.5"><b className="block tabular-nums text-navy-800">P{i + 1}</b><span className="text-xs text-slate-500 tabular-nums">{periodRange(i)}</span></td>
+                      <td className="px-3 py-2.5"><b className="block tabular-nums text-navy-800">P{i + 1}</b><span className="text-xs text-slate-500 tabular-nums">{periodRange(i, cls)}</span></td>
                       {DAYS.map((wd) => <td key={wd} className={'px-2 py-2 ' + (wd === todayWd && !edit ? 'bg-navy-50/40' : '')}><Cell wd={wd} p={i + 1} /></td>)}
                     </tr>
                   ))}

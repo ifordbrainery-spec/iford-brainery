@@ -1,4 +1,4 @@
-import { periodCount } from '../lib/school.js';
+import { maxPeriodCount } from '../lib/school.js';
 // Parent notifications in demo mode. In Supabase mode the database triggers in
 // supabase/schema.sql create exactly the same notifications (same kind / data / key).
 //   kind: points | remark | marks | attendance | fee
@@ -25,7 +25,7 @@ export function removeNotif(s, key) {
 // Absent / late periods of one child on one day → one notification (removed if all present).
 export function attendanceNotif(s, sid, cls, date, at) {
   const absent = []; const late = [];
-  for (let p = 0; p <= periodCount(); p++) { // 0 = full-day (daily) mark
+  for (let p = 0; p <= maxPeriodCount(); p++) { // 0 = full-day (daily) mark
     const v = s.attendance[`${date}|${cls}|${p}`]?.[sid];
     if (v === 'A') absent.push(p);
     if (v === 'L') late.push(p);

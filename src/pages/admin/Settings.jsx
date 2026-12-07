@@ -136,22 +136,15 @@ function AcademicSetup() {
   const { state, dispatch, t, toast } = useApp();
   const [y, setY] = useState(state.settings.academic_year || '');
   const [mode, setMode] = useState(state.settings.attendance_mode || 'daily');
-  const [ps, setPs] = useState(() => (state.settings.periods?.length ? state.settings.periods : DEFAULT_PERIODS).map((p) => ({ ...p })));
   const yOk = YEAR_RE.test(y);
-  const psOk = ps.length >= 1 && ps.length <= MAX_PERIODS && ps.every((p) => TIME_RE.test(p.start) && TIME_RE.test(p.end) && p.start < p.end);
-  const setP = (i, k, v) => setPs((o) => o.map((p, j) => (j === i ? { ...p, [k]: v } : p)));
-  const addP = () => setPs((o) => {
-    const last = o[o.length - 1];
-    return [...o, { start: last?.end || '09:00', end: last?.end || '09:45' }];
-  });
   const save = async () => {
-    if (!yOk || !psOk) return;
+    if (!yOk) return;
     let ok = true;
     if (y !== state.settings.academic_year) ok = (await dispatch({ type: 'SETTING_SAVE', key: 'academic_year', value: y })) && ok;
     if (mode !== state.settings.attendance_mode) ok = (await dispatch({ type: 'SETTING_SAVE', key: 'attendance_mode', value: mode })) && ok;
-    if (JSON.stringify(ps) !== JSON.stringify(state.settings.periods)) ok = (await dispatch({ type: 'SETTING_SAVE', key: 'periods', value: ps })) && ok;
     if (ok) toast(t('saved'));
   };
+  const dirty = y !== (state.settings.academic_year || '') || mode !== (state.settings.attendance_mode || 'daily');
   return (
     <Card c="p-5">
       <H>{t('academic_setup')}</H>
@@ -165,26 +158,114 @@ function AcademicSetup() {
           <Seg val={mode} on={setMode} opts={[['daily', t('mode_daily')], ['period', t('mode_period')]]} />
           <p className="text-xs text-slate-500 mt-1.5">{t('att_mode_help')}</p>
         </div>
-        <div>
-          <div className="text-sm font-semibold text-slate-700 mb-1.5">{t('periods_t')}</div>
-          <ol className="space-y-2">
-            {ps.map((p, i) => (
-              <li key={i} className="flex items-center gap-2">
-                <span className="w-9 text-sm font-bold text-navy-800">P{i + 1}</span>
-                <input type="time" className="fld !w-[8.5rem] !px-2.5" value={p.start} onChange={(e) => setP(i, 'start', e.target.value)} aria-label={`P${i + 1} ${t('start_time')}`} />
-                <span className="text-slate-400">–</span>
-                <input type="time" className="fld !w-[8.5rem] !px-2.5" value={p.end} onChange={(e) => setP(i, 'end', e.target.value)} aria-label={`P${i + 1} ${t('end_time')}`} />
-                {ps.length > 1 && i === ps.length - 1 && (
-                  <button onClick={() => setPs((o) => o.slice(0, -1))} className="w-10 h-10 grid place-items-center rounded-xl text-rose-600 hover:bg-rose-50" aria-label={t('remove')}><Icon n="trash" s={16} /></button>
-                )}
-              </li>
-            ))}
-          </ol>
-          {ps.length < MAX_PERIODS && <button onClick={addP} className="mt-2 inline-flex items-center gap-1.5 text-sm font-semibold text-navy-600 min-h-[36px]"><Icon n="plus" s={15} />{t('add_period')}</button>}
-          {!psOk && <p className="text-xs text-rose-600 mt-1">{t('periods_invalid')}</p>}
-          <p className="text-xs text-slate-500 mt-1">{t('periods_help')}</p>
+        <div className="flex justify-end"><Btn on={save} disabled={!yOk || !dirty}>{t('save')}</Btn></div>
+      </div>
+    </Card>
+  );
+}
+
+/* ---------------- period timings: a default schedule + optional own schedule per class ---------------- */
+const listOk = (l) => Array.isArray(l) && l.length >= 1 && l.length <= MAX_PERIODS && l.every((p) => TIME_RE.test(p.start) && TIME_RE.test(p.end) && p.start < p.end);
+const copyList = (l) => (l || []).map((p) => ({ start: p.start, end: p.end }));
+
+function PeriodTimes() {
+  const { state, dispatch, t, tx, toast } = useApp();
+  const classes = classList();
+  const savedDefault = state.settings.periods?.length ? state.settings.periods : DEFAULT_PERIODS;
+  const savedOwn = state.settings.class_periods || {};
+  const [def, setDef] = useState(() => copyList(savedDefault));
+  const [own, setOwn] = useState(() => Object.fromEntries(Object.entries(savedOwn).filter(([, l]) => l?.length).map(([c, l]) => [c, copyList(l)])));
+  const [target, setTarget] = useState('default');
+  const [src, setSrc] = useState('');
+  const name = (id) => (id === 'default' ? t('default_timings') : tx(classes.find((c) => c.id === id)?.name) || id);
+  const isClass = target !== 'default';
+  const custom = isClass && !!own[target];
+  const list = target === 'default' ? def : own[target] || def; // a class without its own timings shows the default (read-only)
+  const editable = !isClass || custom;
+  const setList = (fn) => (target === 'default' ? setDef(fn) : setOwn((o) => ({ ...o, [target]: fn(o[target]) })));
+  const setP = (i, k, v) => setList((l) => l.map((p, j) => (j === i ? { ...p, [k]: v } : p)));
+  const addP = () => setList((l) => { const last = l[l.length - 1]; return [...l, { start: last?.end || '09:00', end: last?.end || '09:45' }]; });
+  const effective = (id) => (id === 'default' ? def : own[id] || def);
+  const copyFrom = () => {
+    if (!src) return;
+    const l = copyList(effective(src));
+    if (target === 'default') setDef(l); else setOwn((o) => ({ ...o, [target]: l }));
+    toast(t('copied_from').replace('{x}', name(src)));
+  };
+  const useDefault = () => setOwn((o) => { const n = { ...o }; delete n[target]; return n; });
+  const bad = [['default', def], ...Object.entries(own)].filter(([, l]) => !listOk(l)).map(([id]) => id);
+  const dirty = JSON.stringify(def) !== JSON.stringify(copyList(savedDefault))
+    || JSON.stringify(own) !== JSON.stringify(Object.fromEntries(Object.entries(savedOwn).filter(([, l]) => l?.length).map(([c, l]) => [c, copyList(l)])));
+  const save = async () => {
+    if (bad.length) return;
+    let ok = true;
+    if (JSON.stringify(def) !== JSON.stringify(state.settings.periods)) ok = (await dispatch({ type: 'SETTING_SAVE', key: 'periods', value: def })) && ok;
+    if (JSON.stringify(own) !== JSON.stringify(state.settings.class_periods || {})) ok = (await dispatch({ type: 'SETTING_SAVE', key: 'class_periods', value: own })) && ok;
+    if (ok) toast(t('saved'));
+  };
+  const sources = [['default', name('default')], ...classes.filter((c) => c.id !== target).map((c) => [c.id, tx(c.name) + (own[c.id] ? '' : ' (' + t('uses_default') + ')')])].filter(([id]) => id !== target);
+
+  return (
+    <Card c="p-5">
+      <H>{t('periods_t')}</H>
+      <p className="text-sm text-slate-500 -mt-2 mb-3">{t('periods_class_help')}</p>
+      <div className="flex flex-wrap gap-1.5 mb-3" role="tablist" aria-label={t('periods_t')}>
+        {[['default'], ...classes.map((c) => [c.id])].map(([id]) => (
+          <button key={id} role="tab" aria-selected={target === id} onClick={() => { setTarget(id); setSrc(''); }}
+            className={'inline-flex items-center gap-1.5 rounded-xl px-3 min-h-[40px] text-sm font-semibold ring-1 ring-inset ' + (target === id ? 'bg-navy-700 text-white ring-navy-700' : 'bg-white text-slate-700 ring-slate-200 hover:bg-slate-50')}>
+            {name(id)}
+            {id !== 'default' && <span className={'text-[10px] font-bold rounded-full px-1.5 py-0.5 ' + (own[id] ? (target === id ? 'bg-white/20' : 'bg-navy-50 text-navy-700') : (target === id ? 'bg-white/10 text-navy-100' : 'bg-slate-100 text-slate-500'))}>{own[id] ? `${own[id].length}P` : t('default_short')}</span>}
+            {bad.includes(id) && <i className="w-2 h-2 rounded-full bg-rose-500" />}
+          </button>
+        ))}
+      </div>
+
+      {isClass && !custom && (
+        <div className="rounded-xl bg-slate-50 p-3 mb-3 text-sm flex flex-wrap items-center justify-between gap-2">
+          <span className="text-slate-600">{t('class_uses_default').replace('{cls}', name(target))}</span>
+          <Btn kind="ghost" c="!min-h-[38px]" on={() => setOwn((o) => ({ ...o, [target]: copyList(def) }))}><Icon n="edit" s={15} />{t('set_own_timings')}</Btn>
         </div>
-        <div className="flex justify-end"><Btn on={save} disabled={!yOk || !psOk}>{t('save')}</Btn></div>
+      )}
+
+      {editable && (
+        <div className="flex flex-wrap items-end gap-2 mb-3">
+          <label className="flex-1 min-w-[11rem]">
+            <span className="block text-xs font-semibold text-slate-500 mb-1">{t('copy_from')}</span>
+            <select className="fld" value={src} onChange={(e) => setSrc(e.target.value)} aria-label={t('copy_from')}>
+              <option value="">—</option>
+              {sources.map(([id, lb]) => <option key={id} value={id}>{lb}</option>)}
+            </select>
+          </label>
+          <Btn kind="ghost" on={copyFrom} disabled={!src}><Icon n="copy" s={15} />{t('copy_btn')}</Btn>
+        </div>
+      )}
+
+      <ol className={'space-y-2 ' + (editable ? '' : 'opacity-60')}>
+        {list.map((p, i) => (
+          <li key={i} className="flex items-center gap-2">
+            <span className="w-10 text-sm font-bold text-navy-800">P{i + 1}</span>
+            <input type="time" className="fld !w-[8.5rem] !px-2.5" value={p.start} disabled={!editable} onChange={(e) => setP(i, 'start', e.target.value)} aria-label={`P${i + 1} ${t('start_time')}`} />
+            <span className="text-slate-400">–</span>
+            <input type="time" className="fld !w-[8.5rem] !px-2.5" value={p.end} disabled={!editable} onChange={(e) => setP(i, 'end', e.target.value)} aria-label={`P${i + 1} ${t('end_time')}`} />
+            {editable && list.length > 1 && i === list.length - 1 && (
+              <button onClick={() => setList((l) => l.slice(0, -1))} className="w-10 h-10 grid place-items-center rounded-xl text-rose-600 hover:bg-rose-50" aria-label={t('remove')}><Icon n="trash" s={16} /></button>
+            )}
+          </li>
+        ))}
+      </ol>
+      {editable && (
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+          {list.length < MAX_PERIODS
+            ? <button onClick={addP} className="inline-flex items-center gap-1.5 text-sm font-semibold text-navy-600 min-h-[36px]"><Icon n="plus" s={15} />{t('add_period')} (P{list.length + 1})</button>
+            : <span className="text-xs text-slate-500">{t('max_periods_reached')}</span>}
+          {custom && <button onClick={useDefault} className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-600 min-h-[36px] hover:text-rose-600"><Icon n="refresh" s={14} />{t('use_default_timings')}</button>}
+        </div>
+      )}
+      {!listOk(list) && editable && <p className="text-xs text-rose-600 mt-1">{t('periods_invalid')}</p>}
+      <p className="text-xs text-slate-500 mt-2">{t('periods_help')}</p>
+      <div className="flex items-center justify-end gap-3 mt-3 flex-wrap">
+        {bad.length > 0 && <span className="text-xs text-rose-600">{t('fix_timings_in').replace('{x}', bad.map(name).join(', '))}</span>}
+        <Btn on={save} disabled={!!bad.length || !dirty}>{t('save')}</Btn>
       </div>
     </Card>
   );
@@ -437,7 +518,7 @@ export function Settings() {
     <div className="space-y-5">
       <p className="text-slate-500 -mt-3">{t('settings_intro')}</p>
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-5 items-start">
-        <div className="space-y-5"><AcademicSetup key={state.settings.academic_year} /><AdmissionYear /><Classes /></div>
+        <div className="space-y-5"><AcademicSetup key={state.settings.academic_year} /><PeriodTimes /><AdmissionYear /><Classes /></div>
         <div className="space-y-5"><Promote /><Subjects /><FeeCategories /></div>
       </div>
     </div>

@@ -13,7 +13,8 @@ let cfg = {
   pointCats: [],        // [{ id, title: {en, ml}, group, points }]
   exams: [],            // [{ id, name, date, end, year, max, subjects: { [cls]: [{ sub, max }] } }]
   timetable: [],        // [{ cls, wd: 1-6, p: 1-12, sub, teacher }]
-  periods: [],          // [{ start: '9:30', end: '10:15' }]
+  periods: [],          // default schedule for all classes: [{ start: '09:30', end: '10:15' }]
+  classPeriods: {},     // own schedule per class (optional): { '7': [{ start, end }, …] }
   academicYear: '2026-27',
   attendanceMode: 'daily', // 'daily' (one mark per day) or 'period' (each period)
 };
@@ -28,6 +29,7 @@ export function setSchool(state) {
     exams: [...(state.exams || [])].sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')) || (a.sort ?? 0) - (b.sort ?? 0)),
     timetable: state.timetable || [],
     periods: state.settings?.periods || [],
+    classPeriods: state.settings?.class_periods || {},
     academicYear: state.settings?.academic_year || '2026-27',
     attendanceMode: state.settings?.attendance_mode || 'daily',
   };
@@ -44,13 +46,17 @@ export const examSetup = (exam, cls) => (exam?.subjects?.[cls] || []).filter((x)
 export const examMax = (exam, cls, sub) => examSetup(exam, cls).find((x) => x.sub === sub)?.max ?? exam?.max ?? 100;
 
 // ── timetable & periods ──
-export const periods = () => cfg.periods;
+// cls given → that class's own timings if it has them, else the default schedule
+export const periods = (cls) => (cls && cfg.classPeriods[cls]?.length ? cfg.classPeriods[cls] : cfg.periods);
+export const hasOwnPeriods = (cls) => !!cfg.classPeriods[cls]?.length;
 export const MAX_PERIODS = 12; // P1–P12 (the database allows the same)
-export const periodCount = () => Math.max(1, cfg.periods.length || 6);
+export const periodCount = (cls) => Math.min(MAX_PERIODS, Math.max(1, periods(cls).length || 6));
+// most periods any class has (for loops that cover every class)
+export const maxPeriodCount = () => Math.max(periodCount(), ...Object.keys(cfg.classPeriods).map((c) => periodCount(c)));
 // '13:45' → '1:45' (school hours, no am/pm)
 export const fmtTime = (v) => { const m = /^(\d{1,2}):(\d{2})$/.exec(v || ''); if (!m) return v || ''; const h = +m[1] % 12 || 12; return `${h}:${m[2]}`; };
-export const periodTime = (i) => fmtTime(cfg.periods[i]?.start);
-export const periodRange = (i) => (cfg.periods[i] ? `${fmtTime(cfg.periods[i].start)}–${fmtTime(cfg.periods[i].end)}` : '');
+export const periodTime = (i, cls) => fmtTime(periods(cls)[i]?.start);
+export const periodRange = (i, cls) => { const p = periods(cls)[i]; return p ? `${fmtTime(p.start)}–${fmtTime(p.end)}` : ''; };
 export const timetableFor = (cls) => cfg.timetable.filter((r) => r.cls === cls);
 export const attendanceMode = () => cfg.attendanceMode;
 

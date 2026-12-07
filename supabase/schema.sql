@@ -5,6 +5,7 @@
 --   7. committee member role (read-only) & student details (Aadhaar kept in a staff-only table)
 --   8. dynamic classes, settings (admission year, subjects, fee categories) & point activities
 --   9. academic suite: daily attendance + leave, exams & subjects per class, timetable, notices, promotion
+--  10. class-wise period timings (up to 12 periods)
 --
 -- Bilingual text (names, titles, messages) is stored as jsonb: {"en": "...", "ml": "..."}
 -- or a plain JSON string when only one language was typed.
@@ -794,4 +795,35 @@ to authenticated;
 -- anon (not signed in): only what the public pages need — the admission form and the committee page
 grant select on table public.classes, public.app_settings, public.committee to anon;
 
+grant usage, select on all sequences in schema public to authenticated;
+
+-- ═════════════════════════ 10. Class-wise period timings, up to 12 periods (upgrade 007) ═════════════════════════
+-- app_settings 'periods' = default schedule; 'class_periods' = {classId: [{start, end}, …]} for classes with their own timings.
+
+-- ───────────── 1. Allow periods P1–P12 ─────────────
+-- attendance: period 0 = whole day (daily mode), 1–12 = period-wise
+alter table public.attendance drop constraint if exists attendance_period_check;
+alter table public.attendance add constraint attendance_period_check check (period between 0 and 12);
+
+-- timetable: periods 1–12
+alter table public.timetable drop constraint if exists timetable_period_check;
+alter table public.timetable add constraint timetable_period_check check (period between 1 and 12);
+
+-- ───────────── 2. Per-class period schedules ─────────────
+insert into public.app_settings (key, value) values ('class_periods', '{}'::jsonb)
+on conflict (key) do nothing;
+
+-- keep the stored shapes sane: 1–12 periods in each schedule, class_periods is an object
+alter table public.app_settings drop constraint if exists app_settings_periods_shape;
+alter table public.app_settings add constraint app_settings_periods_shape check (
+  (key <> 'periods' or (jsonb_typeof(value) = 'array' and jsonb_array_length(value) between 1 and 12))
+  and (key <> 'class_periods' or jsonb_typeof(value) = 'object')
+);
+
+-- ───────────── 3. Permissions (no 403 errors) ─────────────
+-- Row-level security is unchanged: only admins change settings, admins/teachers change the
+-- timetable and attendance, parents/students read their own child's attendance.
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on table public.app_settings, public.timetable, public.attendance to authenticated;
+grant select on table public.app_settings to anon;          -- public admission form reads the settings
 grant usage, select on all sequences in schema public to authenticated;

@@ -59,7 +59,7 @@ export const PATRON_ROLES = ["chief", "patron", "advisor"];
 export function timetable(cls, dateStr) {
   const wd = parseD(dateStr).getDay();
   if (wd === 0) return null;
-  const n = periodCount();
+  const n = periodCount(cls);
   const rows = timetableFor(cls);
   if (rows.length) return Array.from({ length: n }, (_, i) => rows.find((r) => r.wd === wd && r.p === i + 1)?.sub || null);
   const subs = subjects();
@@ -91,3 +91,4 @@ export const DEFAULT_POINT_CATS = [
 export const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 
 DEFAULT_SETTINGS.periods = DEFAULT_PERIODS;
+DEFAULT_SETTINGS.class_periods = {}; // { classId: [{ start, end }, …] } — classes with their own timings

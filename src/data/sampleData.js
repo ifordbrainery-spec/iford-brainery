@@ -195,6 +195,11 @@ export function makeSeed() {
 
   const classes = DEFAULT_CLASSES.map((c) => ({ ...c }));
   const settings = JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
+  // demo: Class 9 has its own timings (earlier start, later lunch) — Settings → Period times
+  settings.class_periods = { 9: [
+    { start: "09:15", end: "10:00" }, { start: "10:00", end: "10:45" }, { start: "10:45", end: "11:30" },
+    { start: "11:45", end: "12:30" }, { start: "13:15", end: "14:00" }, { start: "14:00", end: "14:45" },
+  ] };
   const pointCats = DEFAULT_POINT_CATS.map((c) => ({ ...c }));
   setSchool({ classes, settings, pointCats, exams }); // fee notifications below need the fee categories
   // weekly timetable for classes 7 and 9 (Mon–Sat × 6 periods), rotating the subjects
@@ -204,7 +209,7 @@ export function makeSeed() {
     const sub = SUBJ[(p - 1 + wd * (ci ? 5 : 1) + ci * 2) % SUBJ.length];
     timetable.push({ cls: c, wd, p, sub, teacher: TEACHER[sub] });
   } });
-  let seed = { v: 7, classes, settings, pointCats, exams, timetable, seed: TODAY, students, attendance, marks, payments, seq, remarks, posts, applicants, committee, done: {}, points, notifications: [], notifRead: {}, private: priv };
+  let seed = { v: 8, classes, settings, pointCats, exams, timetable, seed: TODAY, students, attendance, marks, payments, seq, remarks, posts, applicants, committee, done: {}, points, notifications: [], notifRead: {}, private: priv };
   // recent events → parent notifications (as the database triggers would have created them)
   const at = (d) => d + 'T10:00:00';
   const since = addDays(TODAY, -12);

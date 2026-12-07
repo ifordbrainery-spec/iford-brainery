@@ -212,11 +212,26 @@ New tables: `exams`, `exam_subjects`, `timetable`. New columns: `posts.link` and
 New settings: `academic_year`, `attendance_mode`, `periods`. Attendance now allows period 0 (the whole
 day) and status `E` (leave), and `marks.exam_id` now references `exams`.
 
-### Upgrade 006 — up to 12 periods
+### Upgrade 007 — class-wise period timings (up to 12 periods)
 
-You can now set up to 12 periods (P1–P12) in Settings → Period times. The Timetable and period-wise
-Attendance pages follow that number. **If you already ran upgrade 005**, run
-`supabase/upgrade_006_periods_12.sql` once; it raises the database limit from 8 to 12. A fresh `schema.sql` already allows 12.
+*Settings → Period times* has a **Default (all classes)** schedule and a tab for each class.
+- A class uses the default schedule until you press **Set separate timings**. After that it keeps its own
+  start and end times and its own number of periods. Use this to stagger meal and break times.
+- You can set up to 12 periods (P1–P12).
+- **Copy from another class** fills the current tab from the default or from another class. Change what you
+  need, then press **Save**.
+- **Go back to default timings** removes a class's own schedule.
+- The Timetable, period-wise Attendance, the student dashboard and the attendance calendar all show the
+  timings for the selected class.
+
+**Existing database?** Run `supabase/upgrade_007_class_periods.sql` once, after upgrade 005. It is safe to
+run twice.
+- It raises the period limit on `attendance` and `timetable` from 8 to 12.
+- It adds the `class_periods` setting and a check on the stored shape.
+- It grants table permissions to `authenticated`, plus read access to settings for `anon`.
+
+Timings are saved in `app_settings`: `periods` (the default) and `class_periods` (`{"9": [{"start","end"}, …]}`),
+so no new table is needed. A fresh `schema.sql` already includes all of this as section 10.
 
 Progress cards: *Marks & exams* has a **Progress card** button on every student row and a
 **Print all progress cards (class)** button. Parents and students get **Progress card — View / Print**
@@ -274,7 +289,7 @@ src/
     Committee.jsx, Login.jsx
 supabase/schema.sql       database, security rules, receipt numbers, photo bucket (sections 1–9)
 supabase/upgrade_005_academic_suite.sql   upgrade for an existing database
-supabase/upgrade_006_periods_12.sql       allow 12 periods (after upgrade 005)
+supabase/upgrade_007_class_periods.sql    class-wise period timings, 12 periods (after upgrade 005)
 supabase/functions/admin-users/   Edge Function: create login, reset password, remove login
 scripts/seed.mjs          loads the sample data into Supabase
 ```

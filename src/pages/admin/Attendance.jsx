@@ -19,14 +19,16 @@ const KEY = { P: 'present', L: 'late', A: 'absent', E: 'leave' };
 export function Attendance() {
   const { state, dispatch, t, tx, lang, toast, canEdit } = useApp();
   const f = useFmt();
-  const n = periodCount();
   const [cls, setCls] = useState(() => firstClass(state.students));
+  const n = periodCount(cls); // this class's own number of periods (Settings → Period times)
   const [date, setDate] = useState(TODAY);
   const [mode, setMode] = useState(attendanceMode());
-  const [p, setP] = useState(() => {
-    for (let i = 1; i <= n; i++) if (!state.attendance[`${TODAY}|${firstClass(state.students)}|${i}`]) return i;
+  const [pick, setP] = useState(() => {
+    const c0 = firstClass(state.students);
+    for (let i = 1; i <= periodCount(c0); i++) if (!state.attendance[`${TODAY}|${c0}|${i}`]) return i;
     return 1;
   });
+  const p = Math.min(pick, n); // a class with fewer periods never shows a missing period
   const period = mode === 'daily' ? 0 : p;
   const key = `${date}|${cls}|${period}`;
   const rec = state.attendance[key] || {};
@@ -66,6 +68,7 @@ export function Attendance() {
                 return (
                   <button key={i} onClick={() => setP(i)} className={'shrink-0 min-w-[64px] min-h-[44px] rounded-xl px-2 text-sm font-semibold ring-1 ring-inset relative ' + (p === i ? 'bg-navy-700 text-white ring-navy-700' : 'bg-white ring-slate-200 text-slate-700')}>
                     <span className="block leading-tight">P{i}</span>
+                    <span className={'block text-[10px] leading-tight tabular-nums ' + (p === i ? 'text-white' : 'text-navy-700')}>{periodTime(i - 1, cls)}</span>
                     <span className={'block text-[10px] leading-tight ' + (p === i ? 'text-navy-100' : 'text-slate-400')}>{tt?.[i - 1] ? t('sub_' + tt[i - 1]).slice(0, lang === 'ml' ? 5 : 4) : ''}</span>
                     {done && <i className="absolute top-1 right-1 w-2 h-2 rounded-full bg-emerald-500" />}
                   </button>
@@ -95,7 +98,7 @@ export function Attendance() {
             </div>
             <div className="px-4 py-2 text-xs text-slate-500 bg-slate-50 flex items-center gap-1.5">
               <Icon n="clock" s={13} />
-              {mode === 'daily' ? t('full_day') : `${tt?.[p - 1] ? t('sub_' + tt[p - 1]) + ' · ' : ''}${periodTime(p - 1)}`} · {t('auto')}
+              {mode === 'daily' ? t('full_day') : `${tt?.[p - 1] ? t('sub_' + tt[p - 1]) + ' · ' : ''}${periodTime(p - 1, cls)}`} · {t('auto')}
             </div>
             <ul className="divide-y divide-slate-100">
               {studs.map((s) => {
