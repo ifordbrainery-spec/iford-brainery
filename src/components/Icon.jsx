@@ -2,7 +2,7 @@ import {
   Home, Users, CalendarDays, BarChart3, Wallet, Megaphone, UserPlus, Landmark, Search, X, Check, Clock,
   Phone, MessageCircle, Plus, Pencil, Trash2, Copy, BookOpen, ChevronLeft, ChevronRight, TrendingUp,
   AlertTriangle, Camera, Receipt, RefreshCw, GraduationCap, FileText, LogOut, UserCog, KeyRound,
-  Bell, BellRing, Settings, Printer, Link as LinkIcon, Pin, ArrowRight, Table, Star, Trophy, AlertCircle, ShieldAlert, BookX, Minus, Crown, Medal, Radio, ListPlus, Award, Flag, Music, Eye,
+  Bell, BellRing, Settings, Printer, Link as LinkIcon, Pin, ArrowRight, Table, Star, Trophy, AlertCircle, ShieldAlert, BookX, Minus, Crown, Medal, Radio, ListPlus, Award, Flag, Music, Eye, Lock,
 } from 'lucide-react';
 
 // Short names used across the app → Lucide icons
@@ -14,7 +14,7 @@ export const IC = {
   refresh: RefreshCw, cap: GraduationCap, file: FileText, logout: LogOut,
   userCog: UserCog, key: KeyRound,
   settings: Settings, printer: Printer, link: LinkIcon, pin: Pin, arrowR: ArrowRight, table: Table, bell: Bell, bellRing: BellRing, star: Star, trophy: Trophy, alertc: AlertCircle, shield: ShieldAlert,
-  bookx: BookX, minus: Minus, crown: Crown, medal: Medal, radio: Radio, listPlus: ListPlus, award: Award, flag: Flag, music: Music, eye: Eye,
+  bookx: BookX, minus: Minus, crown: Crown, medal: Medal, radio: Radio, listPlus: ListPlus, award: Award, flag: Flag, music: Music, eye: Eye, lock: Lock,
 };
 
 export const Icon = ({ n, s = 18, c = '' }) => {

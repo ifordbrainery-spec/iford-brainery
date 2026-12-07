@@ -98,7 +98,6 @@ function festFromRows([eds, teams, cats, progs, parts, entries, results]) {
 // fest tables are readable by everyone only while the live scoreboard is on; a refused read just means "nothing to show"
 const loadFest = async () => festFromRows(await Promise.all(FEST_TABLES.map((t) => fetchAll(t).catch(() => []))));
 
-const memberRow = (m) => ({ id: m.id, role: m.role, name: m.name, phone: m.phone, photo: m.photo, msg: m.msg });
 
 // Upload a data: URL picked in the browser to the public "photos" bucket.
 async function uploadPhoto(dataUrl, path) {
@@ -116,9 +115,9 @@ const SupabaseService = {
   // family = parent/student account: also load notifications (staff don't get a bell)
   // staff = admin/teacher: also load the private table (Aadhaar, medical notes)
   async load({ family = false, staff = false } = {}) {
-    const [students, attendance, marks, payments, remarks, posts, done, applicants, committee, points, notifs, reads, privRows, classes, settingRows, pcats, examRows, examSubs, ttRows] = await Promise.all([
+    const [students, attendance, marks, payments, remarks, posts, done, applicants, points, notifs, reads, privRows, classes, settingRows, pcats, examRows, examSubs, ttRows] = await Promise.all([
       fetchAll('students'), fetchAll('attendance'), fetchAll('marks'), fetchAll('payments'), fetchAll('remarks'),
-      fetchAll('posts'), fetchAll('homework_done'), fetchAll('applicants'), fetchAll('committee'), fetchAll('points'),
+      fetchAll('posts'), fetchAll('homework_done'), fetchAll('applicants'), fetchAll('points'),
       family ? fetchAll('notifications') : [], family ? fetchAll('notification_reads') : [],
       staff ? fetchAll('student_private') : [],
       fetchAll('classes'), fetchAll('app_settings'), fetchAll('point_categories'),
@@ -152,7 +151,6 @@ const SupabaseService = {
       applicants: applicants
         .map((r) => ({ id: r.id, name: r.name, cls: r.class, prev: r.prev_school, dob: r.dob, parent: r.parent, phone: r.phone, address: r.address, status: r.status, date: r.applied_on, enrolled: r.enrolled_student_id, year: r.year }))
         .sort((a, b) => b.date.localeCompare(a.date)),
-      committee: committee.map((r) => ({ id: r.id, role: r.role, name: r.name, phone: r.phone, photo: r.photo, msg: r.msg })),
       done: doneMap,
       points: points.map(pointFromRow).sort((a, b) => b.date.localeCompare(a.date)),
       notifications: notifs.map(notifFromRow).sort((a, b) => b.at.localeCompare(a.at)),
@@ -274,12 +272,6 @@ async function writeAction(a) {
     case 'ENROLL':
       check(await db.from('students').insert(studentRow(a.student)));
       return check(await db.from('applicants').update({ status: 'admitted', enrolled_student_id: a.student.id }).eq('id', a.id));
-    case 'MEMBER': {
-      const photo = await uploadPhoto(a.m.photo, `committee/${a.m.id}`);
-      return check(await db.from('committee').upsert(memberRow({ ...a.m, photo })));
-    }
-    case 'DEL_MEMBER':
-      return check(await db.from('committee').delete().eq('id', a.id));
     case 'PHOTO': {
       const photo = await uploadPhoto(a.data, `students/${a.sid}`);
       return check(await db.from('students').update({ photo }).eq('id', a.sid));

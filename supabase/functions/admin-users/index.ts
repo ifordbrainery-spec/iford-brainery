@@ -3,7 +3,7 @@
 // SUPABASE_URL, SUPABASE_ANON_KEY and SUPABASE_SERVICE_ROLE_KEY are provided by Supabase automatically.
 //
 // POST body (JSON):
-//   { action: "create", email, password, role, full_name, student_ids, phone?, assigned_classes?, subjects? }
+//   { action: "create", email, password, role, full_name, student_ids, phone?, assigned_classes?, assigned_subjects? }
 //   { action: "set_password", id, password }
 //   { action: "set_email", id, email }          (change a login ID; also updates profiles.email)
 //   { action: "delete", id }
@@ -14,7 +14,7 @@ const cors = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 };
-const ROLES = ['admin', 'teacher', 'committee', 'parent', 'student'];
+const ROLES = ['admin', 'teacher', 'parent', 'student'];
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
@@ -59,7 +59,7 @@ Deno.serve(async (req) => {
         id: data.user.id, email, role, full_name: full_name || null, student_ids: ids,
         phone: typeof phone === 'string' && phone.trim() ? phone.trim() : null,
         assigned_classes: role === 'teacher' ? strList(body.assigned_classes) : [],
-        subjects: role === 'teacher' ? strList(body.subjects) : [],
+        assigned_subjects: role === 'teacher' ? strList(body.assigned_subjects) : [],
       });
       if (pErr) {
         await admin.auth.admin.deleteUser(data.user.id); // don't leave a login without a role

@@ -7,7 +7,7 @@
 //                   (supabase/functions/admin-users) — the key never reaches the browser.
 import { supabase } from './supabaseClient.js';
 
-export const ROLES = ['admin', 'teacher', 'committee', 'parent', 'student'];
+export const ROLES = ['admin', 'teacher', 'parent', 'student'];
 
 // Readable temporary password, e.g. "Kp7rx-W4qz"
 export function generatePassword() {
@@ -21,12 +21,12 @@ export function generatePassword() {
 export const validEmail = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e.trim());
 
 /* ---------------- demo ---------------- */
-const KEY = 'mhib-users-v2';
+const KEY = 'mhib-users-v3';
 const DEMO = [
   { id: 'u-office', email: 'office@iford.example', role: 'admin', full_name: 'Office Admin', student_ids: [] },
-  { id: 'u-rasheed', email: 'rasheed@iford.example', role: 'teacher', full_name: 'Rasheed Master', student_ids: [], phone: '9847012345', assigned_classes: ['9'], subjects: ['mat', 'sci'] },
-  { id: 'u-sajna', email: 'sajna@iford.example', role: 'teacher', full_name: 'Sajna Teacher', student_ids: [], phone: '9946023456', assigned_classes: ['7'], subjects: [] },
-  { id: 'u-faisal', email: 'faisal@iford.example', role: 'teacher', full_name: 'Ustad Faisal', student_ids: [], phone: '', assigned_classes: [], subjects: ['ara'] },
+  { id: 'u-rasheed', email: 'rasheed@iford.example', role: 'teacher', full_name: 'Rasheed Master', student_ids: [], phone: '9847012345', assigned_classes: ['9'], assigned_subjects: ['mat', 'sci'] },
+  { id: 'u-sajna', email: 'sajna@iford.example', role: 'teacher', full_name: 'Sajna Teacher', student_ids: [], phone: '9946023456', assigned_classes: ['7'], assigned_subjects: [] },
+  { id: 'u-faisal', email: 'faisal@iford.example', role: 'teacher', full_name: 'Ustad Faisal', student_ids: [], phone: '', assigned_classes: [], assigned_subjects: ['ara'] },
   { id: 'u-p1', email: 'ashraf.parent@example.com', role: 'parent', full_name: 'Ashraf', student_ids: ['s0', 's30'] },
   { id: 'u-p2', email: 'basheer.parent@example.com', role: 'parent', full_name: 'Basheer', student_ids: ['s5'] },
   { id: 'u-s1', email: 'shamil.k@example.com', role: 'student', full_name: 'Muhammed Shamil K', student_ids: ['s0'] },
@@ -41,7 +41,7 @@ const LocalUsers = {
   async create(u) {
     const all = readDemo();
     if (all.some((x) => x.email.toLowerCase() === u.email.toLowerCase())) throw new Error('A user with this email already exists');
-    const row = { id: 'u-' + Math.random().toString(36).slice(2, 9), email: u.email.trim(), role: u.role, full_name: u.full_name, student_ids: u.student_ids || [], phone: u.phone || '', assigned_classes: u.assigned_classes || [], subjects: u.subjects || [] };
+    const row = { id: 'u-' + Math.random().toString(36).slice(2, 9), email: u.email.trim(), role: u.role, full_name: u.full_name, student_ids: u.student_ids || [], phone: u.phone || '', assigned_classes: u.assigned_classes || [], assigned_subjects: u.assigned_subjects || [] };
     writeDemo([...all, row]);
     return row;
   },

@@ -71,12 +71,6 @@ function baseReducer(s, a) {
       if (!ap || ap.enrolled || !a.student) return s;
       return { ...s, students: [...s.students, a.student], applicants: s.applicants.map((x) => x.id === a.id ? { ...x, status: "admitted", enrolled: a.student.id } : x) };
     }
-    case "MEMBER": {
-      const ex = s.committee.some((m) => m.id === a.m.id);
-      return { ...s, committee: ex ? s.committee.map((m) => m.id === a.m.id ? a.m : m) : [...s.committee, a.m] };
-    }
-    case "DEL_MEMBER":
-      return { ...s, committee: s.committee.filter((m) => m.id !== a.id) };
     case "PHOTO":
       return { ...s, students: s.students.map((x) => x.id === a.sid ? { ...x, photo: a.data } : x) };
     case "DONE": {

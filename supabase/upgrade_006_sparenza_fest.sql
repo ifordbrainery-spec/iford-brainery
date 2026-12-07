@@ -12,7 +12,7 @@
 -- Run once in Supabase → SQL Editor, after upgrades 001–004 (it does not depend on 005 or 007).
 -- Safe to run again. Who can do what:
 --   admin & teachers  → everything (including the live switch)
---   committee         → read
+
 --   parents, students, public (not signed in) → read, only while "Show SPARENZA Live Scoreboard" is on
 
 begin;
@@ -166,8 +166,8 @@ begin
     execute format('alter table public.%I enable row level security', t);
     execute format('drop policy if exists fest_read on public.%I', t);
     execute format('drop policy if exists staff_all on public.%I', t);
-    -- read: staff & committee always; everyone (also not signed in) while the scoreboard is live
-    execute format('create policy fest_read on public.%I for select to anon, authenticated using (fest_public() or is_staff() or is_committee())', t);
+    -- read: staff always; everyone (also not signed in) while the scoreboard is live
+    execute format('create policy fest_read on public.%I for select to anon, authenticated using (fest_public() or is_staff())', t);
     -- write: admin & teachers
     execute format('create policy staff_all on public.%I for all to authenticated using (is_staff()) with check (is_staff())', t);
   end loop;

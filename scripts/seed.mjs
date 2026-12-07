@@ -1,4 +1,4 @@
-// Loads the sample data (57 students, attendance, marks, fees, points, committee…) into Supabase.
+// Loads the sample data (57 students, attendance, marks, fees, points, fest…) into Supabase.
 // Parent notifications are created by the database triggers as the rows go in.
 //   npm run seed            → only if the database is empty
 //   npm run seed -- --force → deletes existing rows first
@@ -31,7 +31,7 @@ if (count > 0 && !force) {
 }
 if (force) {
   // children first (foreign keys)
-  for (const t of ['student_private', 'notifications', 'points', 'homework_done', 'attendance', 'marks', 'payments', 'remarks', 'applicants', 'posts', 'committee', 'students']) {
+  for (const t of ['student_private', 'notifications', 'points', 'homework_done', 'attendance', 'marks', 'payments', 'remarks', 'applicants', 'posts', 'students']) {
     const { error } = await db.from(t).delete().not('created_at', 'is', null);
     if (error) throw new Error(`clear ${t}: ${error.message}`);
   }
@@ -66,7 +66,6 @@ await insert('students', s.students.map((x) => ({
   adm_no: x.adm_no, whatsapp: x.whatsapp, guardian: x.guardian, occupation: x.occupation, addr: x.addr, prev_school: x.prev_school,
 })));
 await insert('student_private', Object.entries(s.private || {}).map(([sid, p]) => ({ student_id: sid, aadhaar: p.aadhaar || null, medical_notes: p.medical || null })));
-await insert('committee', s.committee.map((m) => ({ id: m.id, role: m.role, name: m.name, phone: m.phone, photo: m.photo, msg: m.msg })));
 await insert('posts', s.posts.map((p) => ({ id: p.id, type: p.type, class: p.cls, subject: p.sub || null, title: p.title, body: p.body, date: p.date, due: p.due || null, link: p.link || null, pinned: !!p.pinned })));
 await insert('timetable', (s.timetable || []).map((r) => ({ class: r.cls, weekday: r.wd, period: r.p, subject: r.sub || null, teacher: r.teacher || null })));
 await insert('applicants', s.applicants.map((a) => ({ id: a.id, name: a.name, class: a.cls, prev_school: a.prev, dob: a.dob, parent: a.parent, phone: a.phone, address: a.address, status: a.status, applied_on: a.date, year: a.year || null })));

@@ -8,7 +8,6 @@ import { Ctx } from './context.js';
 import { makeT, makeTx } from './lib/i18n.js';
 import { TODAY, parseD } from './lib/utils.js';
 import { Login } from './pages/Login.jsx';
-import { Committee } from './pages/Committee.jsx';
 import { Admissions } from './pages/admin/Admissions.jsx';
 import { Attendance } from './pages/admin/Attendance.jsx';
 import { AdminDash } from './pages/admin/Dashboard.jsx';
@@ -23,7 +22,6 @@ import { FestAdmin, FestLive, useFestLive } from './pages/fest/Fest.jsx';
 import { Teachers } from './pages/admin/Teachers.jsx';
 import { UsersService } from './services/usersService.js';
 import { NoticeBoard, StudyMaterials } from './pages/shared/ClassBoard.jsx';
-import { CommitteeNotices, CommitteeOverview, CommitteeRanking } from './pages/committee/Overview.jsx';
 import { NotificationBell, useBrowserAlerts } from './components/Notifications.jsx';
 import { Users } from './pages/admin/Users.jsx';
 import { Settings } from './pages/admin/Settings.jsx';
@@ -43,10 +41,9 @@ const REMOTE = DataService.mode === 'supabase';
 
 // Sidebar / tab bar per portal: [page id, icon, label key]
 export const NAV = {
-  admin: [['dash', 'home', 'n_dash'], ['students', 'users', 'n_students'], ['att', 'calendar', 'n_att'], ['marks', 'chart', 'n_marks'], ['tt', 'table', 'n_tt'], ['points', 'trophy', 'n_points'], ['fees', 'wallet', 'n_fees'], ['posts', 'megaphone', 'n_posts'], ['fest', 'music', 'n_fest'], ['adm', 'userPlus', 'n_adm'], ['comm', 'landmark', 'n_comm_s'], ['teachers', 'cap', 'n_teachers'], ['users', 'userCog', 'n_users'], ['settings', 'settings', 'n_settings']],
-  parent: [['p_over', 'home', 'n_overview'], ['p_att', 'calendar', 'n_att'], ['p_marks', 'chart', 'n_pmarks'], ['p_notice', 'pin', 'n_notice'], ['p_tt', 'table', 'n_tt'], ['p_mat', 'book', 'n_mat'], ['p_points', 'trophy', 'n_ppoints'], ['p_fest', 'music', 'n_fest_live'], ['p_fees', 'wallet', 'n_pfees'], ['comm', 'landmark', 'n_comm_s'], ['apply', 'userPlus', 'n_apply']],
-  committee: [['c_dash', 'home', 'n_overview_inst'], ['students', 'users', 'n_students'], ['fees', 'wallet', 'n_fees'], ['adm', 'userPlus', 'n_adm'], ['c_rank', 'trophy', 'n_points'], ['c_posts', 'megaphone', 'n_posts'], ['c_tt', 'table', 'n_tt'], ['c_fest', 'music', 'n_fest_live'], ['comm', 'landmark', 'n_comm_s']],
-  student: [['s_dash', 'home', 'n_dash'], ['s_notice', 'pin', 'n_notice'], ['s_tt', 'table', 'n_tt'], ['s_mat', 'book', 'n_mat'], ['s_an', 'trend', 'n_analysis'], ['s_points', 'trophy', 'n_ppoints'], ['s_fest', 'music', 'n_fest_live'], ['s_att', 'calendar', 'n_att'], ['s_marks', 'chart', 'n_marks'], ['comm', 'landmark', 'n_comm_s']],
+  admin: [['dash', 'home', 'n_dash'], ['students', 'users', 'n_students'], ['att', 'calendar', 'n_att'], ['marks', 'chart', 'n_marks'], ['tt', 'table', 'n_tt'], ['points', 'trophy', 'n_points'], ['fees', 'wallet', 'n_fees'], ['posts', 'megaphone', 'n_posts'], ['fest', 'music', 'n_fest'], ['adm', 'userPlus', 'n_adm'], ['teachers', 'cap', 'n_teachers'], ['users', 'userCog', 'n_users'], ['settings', 'settings', 'n_settings']],
+  parent: [['p_over', 'home', 'n_overview'], ['p_att', 'calendar', 'n_att'], ['p_marks', 'chart', 'n_pmarks'], ['p_notice', 'pin', 'n_notice'], ['p_tt', 'table', 'n_tt'], ['p_mat', 'book', 'n_mat'], ['p_points', 'trophy', 'n_ppoints'], ['p_fest', 'music', 'n_fest_live'], ['p_fees', 'wallet', 'n_pfees'], ['apply', 'userPlus', 'n_apply']],
+  student: [['s_dash', 'home', 'n_dash'], ['s_notice', 'pin', 'n_notice'], ['s_tt', 'table', 'n_tt'], ['s_mat', 'book', 'n_mat'], ['s_an', 'trend', 'n_analysis'], ['s_points', 'trophy', 'n_ppoints'], ['s_fest', 'music', 'n_fest_live'], ['s_att', 'calendar', 'n_att'], ['s_marks', 'chart', 'n_marks']],
 };
 
 export const ls = {
@@ -93,8 +90,9 @@ export function App() {
     if (!REMOTE) { load(); return; }
     if (!session) { setProfile(undefined); setData(null); return; }
     supabase.from('profiles').select('*').eq('id', session.user.id).maybeSingle().then(({ data: p }) => {
-      setProfile(p || null);
-      if (p) load(p);
+      const ok = p && ['admin', 'teacher', 'parent', 'student'].includes(p.role); // the four roles; anything else gets no access
+      setProfile(ok ? p : null);
+      if (ok) load(p);
     });
   }, [session]);
 
@@ -106,12 +104,12 @@ export function App() {
   if (err) return <Splash text={t('load_err')} action={<button onClick={() => load()} className="mt-4 font-semibold text-navy-600">{t('retry')}</button>} />;
   if (!data) return <Splash text={t('loading')} />;
 
-  const fixedRole = REMOTE ? (['parent', 'student', 'committee'].includes(profile.role) ? profile.role : 'admin') : null;
+  const fixedRole = REMOTE ? (['parent', 'student'].includes(profile.role) ? profile.role : 'admin') : null;
   return <Shell initial={data} lang={lang} setLang={setLang} fixedRole={fixedRole} profile={profile} onSignOut={signOut} />;
 }
 
 /* The portal UI: header, navigation, and the current page. */
-const VIEW_ROLES = ['admin', 'teacher', 'parent', 'student', 'committee'];
+const VIEW_ROLES = ['admin', 'teacher', 'parent', 'student'];
 
 // What one person may see: a teacher's assigned classes, or a parent/student account's children.
 function scopeState(state, { classes, sids }) {
@@ -132,7 +130,7 @@ function Shell({ initial, lang, setLang, fixedRole, profile, onSignOut }) {
   // Live updates from other devices (Supabase Realtime). Applied directly — not written back.
   useEffect(() => DataService.subscribe((a) => rawDispatch(a), { family }), []);
   useFestLive(rawDispatch, REMOTE); // SPARENZA scoreboard updates live
-  // ── "View portal as" (admins only): preview the teacher / parent / student / committee portal without signing out.
+  // ── "View portal as" (admins only): preview the teacher / parent / student portal without signing out.
   // In the sample-data version everyone is the admin.
   const realAdmin = !REMOTE || profile?.role === 'admin';
   const [viewAs, setViewAs] = useState(() => {
@@ -141,16 +139,16 @@ function Shell({ initial, lang, setLang, fixedRole, profile, onSignOut }) {
   });
   const [accounts, setAccounts] = useState(null); // logins to pick from while previewing
   useEffect(() => {
-    if (!realAdmin || viewAs.role === 'admin' || viewAs.role === 'committee' || accounts) return;
+    if (!realAdmin || viewAs.role === 'admin' || accounts) return;
     UsersService.list().then(setAccounts).catch(() => setAccounts([]));
   }, [viewAs.role]); // eslint-disable-line react-hooks/exhaustive-deps
-  const viewRole = realAdmin ? viewAs.role : profile.role === 'teacher' ? 'teacher' : fixedRole; // admin|teacher|parent|student|committee
+  const viewRole = realAdmin ? viewAs.role : profile.role === 'teacher' ? 'teacher' : fixedRole; // admin|teacher|parent|student
   const previewing = realAdmin && viewRole !== 'admin';
   const account = previewing && viewAs.id ? (accounts || []).find((u) => u.id === viewAs.id) || null : null;
   const teacherProfile = viewRole === 'teacher' ? (realAdmin ? account : profile) : null;
   const scope = {
     classes: nonEmpty(teacherProfile?.assigned_classes),
-    subjects: nonEmpty(teacherProfile?.subjects),
+    subjects: nonEmpty(teacherProfile?.assigned_subjects),
     sids: (viewRole === 'parent' || viewRole === 'student') && account ? nonEmpty(account.student_ids) : null,
   };
   const state = useMemo(() => scopeState(fullState, scope), [fullState, (scope.classes || []).join(), (scope.sids || []).join()]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -205,9 +203,9 @@ function Shell({ initial, lang, setLang, fixedRole, profile, onSignOut }) {
     return { byId, paid, days: [...dset].sort(), dayOf: (id, d) => days.byStudent[id]?.[d] || null, classDay: days.classDay, attStat, attPct: (id) => attStat(id).pct };
   }, [state]);
 
-  const canManage = realAdmin && viewRole === 'admin'; // users, teachers, settings, committee editing: admins only (matches RLS)
+  const canManage = realAdmin && viewRole === 'admin'; // users, teachers, settings: admins only (matches RLS)
   const me = (previewing && teacherProfile?.full_name) || profile?.full_name || profile?.email || (REMOTE ? null : { en: 'Class Teacher', ml: 'ക്ലാസ് ടീച്ചർ' }); // shown as "by" on points
-  const canEdit = role === 'admin'; // admin & teachers; committee/parents/students are read-only
+  const canEdit = role === 'admin'; // admin & teachers; parents/students are read-only
   const ctx = { state, dispatch, D, t, tx, lang, role, toast, canManage, canEdit, me, scope, viewRole };
   const familyView = role === 'parent' || role === 'student';
   const cur = D.byId[sid] ? sid : state.students[0]?.id;
@@ -226,13 +224,12 @@ function Shell({ initial, lang, setLang, fixedRole, profile, onSignOut }) {
     .filter((n) => !['users', 'settings', 'teachers'].includes(n[0]) || canManage) // admins only
     .filter((n) => !['p_fest', 's_fest'].includes(n[0]) || state.settings.fest_live); // fest tab only while the live switch is on
   const curNav = nav.find((n) => n[0] === page) || nav[0];
-  const needsChild = (role === 'parent' || role === 'student') && !['comm', 'apply', 'p_fest', 's_fest'].includes(curNav[0]);
+  const needsChild = (role === 'parent' || role === 'student') && !['apply', 'p_fest', 's_fest'].includes(curNav[0]);
 
   const P = {
-    dash: <AdminDash go={go} />, students: <Students />, att: <Attendance />, marks: <Marks />, fees: <Fees />, posts: <Posts />, adm: <Admissions />, comm: <Committee />, users: <Users />, teachers: <Teachers />, settings: <Settings />, points: <Points />, tt: <Timetable />, c_tt: <Timetable />, fest: <FestAdmin />, c_fest: <FestLive />, p_fest: <FestLive />, s_fest: <FestLive />,
+    dash: <AdminDash go={go} />, students: <Students />, att: <Attendance />, marks: <Marks />, fees: <Fees />, posts: <Posts />, adm: <Admissions />, users: <Users />, teachers: <Teachers />, settings: <Settings />, points: <Points />, tt: <Timetable />, fest: <FestAdmin />, p_fest: <FestLive />, s_fest: <FestLive />,
     p_notice: <NoticeBoard sid={cur} />, s_notice: <NoticeBoard sid={cur} />, p_tt: <Timetable sid={cur} key={'tt' + cur} />, s_tt: <Timetable sid={cur} key={'tt' + cur} />, p_mat: <StudyMaterials sid={cur} />, s_mat: <StudyMaterials sid={cur} />,
     p_points: <MyPoints sid={cur} />, s_points: <MyPoints sid={cur} />,
-    c_dash: <CommitteeOverview go={go} />, c_rank: <CommitteeRanking />, c_posts: <CommitteeNotices />,
     p_over: <ParentOverview sid={cur} go={go} />, p_att: <AttCalendar sid={cur} />, p_marks: <ParentMarks sid={cur} key={cur} />, p_fees: <ParentFees sid={cur} />,
     apply: <Card c="p-5 sm:p-6 max-w-3xl"><H>{t('app_form_t')}</H><ApplyForm /></Card>,
     s_dash: <StudentDash sid={cur} go={go} />, s_an: <Analysis sid={cur} />, s_att: <AttCalendar sid={cur} />, s_marks: <ParentMarks sid={cur} key={cur} student />,
@@ -261,7 +258,7 @@ function Shell({ initial, lang, setLang, fixedRole, profile, onSignOut }) {
 
   const roleLabel = viewRole === 'teacher' ? t('r_teacher') : viewRole === 'admin' && REMOTE ? t('r_admin_only') : t('r_' + role);
   const viewName = (u) => `${u.full_name || u.email}${u.role === 'teacher' && u.assigned_classes?.length ? ` (${u.assigned_classes.map((c) => t('cls' + c)).join(', ')})` : ''}`;
-  const viewOpts = [['admin', t('view_admin')], ['teacher', t('r_teacher')], ['parent', t('r_parent')], ['student', t('r_student')], ['committee', t('r_committee')]];
+  const viewOpts = [['admin', t('view_admin')], ['teacher', t('r_teacher')], ['parent', t('r_parent')], ['student', t('r_student')]];
 
   return (
     <Ctx.Provider value={ctx}>
@@ -322,8 +319,8 @@ function Shell({ initial, lang, setLang, fixedRole, profile, onSignOut }) {
         <main className="flex-1 min-w-0 px-4 sm:px-6 py-5 sm:py-7">
           <div className="flex flex-wrap items-end justify-between gap-3 mb-5">
             <div>
-              <h1 className="text-2xl sm:text-[30px] leading-tight font-extrabold text-navy-900 text-balance">{t(curNav[2] === 'n_comm_s' ? 'n_comm' : curNav[2])}</h1>
-              {((role === 'admin' && curNav[0] === 'dash') || curNav[0] === 'c_dash') && <p className="text-slate-500 mt-1">{t('intro_admin')} · {longDate(lang, TODAY)}</p>}
+              <h1 className="text-2xl sm:text-[30px] leading-tight font-extrabold text-navy-900 text-balance">{t(curNav[2])}</h1>
+              {role === 'admin' && curNav[0] === 'dash' && <p className="text-slate-500 mt-1">{t('intro_admin')} · {longDate(lang, TODAY)}</p>}
             </div>
             {needsChild && state.students.length > 1 && (
               <label className="flex items-center gap-2 w-full sm:w-auto">

@@ -1,5 +1,5 @@
 // SPARENZA live scoreboard: team leaderboard, category breakdown, individual champions,
-// searchable results, and printable result sheets. Used by staff, committee, parents, students
+// searchable results, and printable result sheets. Used by staff, parents, students
 // and (when the live switch is on) the public page.
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';

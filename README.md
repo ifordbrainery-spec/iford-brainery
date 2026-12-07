@@ -1,7 +1,7 @@
 # Manarul Huda IFORD Brainery — Institution & Student Management
 
 Web app for **മനാറുൽ ഹുദാ ഐഫോഡ് ബ്രൈനറി**: admin/teacher portal, parent portal, student portal,
-2027 admissions, and the Management & Patron Committee page. Malayalam / English, mobile friendly.
+2027 admissions, SPARENZA fest. Malayalam / English, mobile friendly.
 
 Built with **React 18 + Vite**, **Tailwind CSS 3**, **lucide-react** icons and **Supabase** (Postgres + Auth + Storage).
 
@@ -44,7 +44,7 @@ the current browser, with the `Admin/Teacher | Parent | Student` switcher in the
 5. Create the **first admin** in **Authentication → Users → Add user** (email + password) and give it a role
    with SQL. Later accounts can be added from the app (step 6); the SQL below also works for any role:
    ```sql
-   -- office admin (everything, including committee and user roles)
+   -- office admin (everything, including teachers, user roles and settings)
    insert into profiles (id, role, full_name, email)
    select id, 'admin', 'Office', email from auth.users where email = 'office@example.com';
 
@@ -117,16 +117,6 @@ If you ran `schema.sql` before this page existed, also run `supabase/upgrade-001
 
 Existing database? Run `supabase/upgrade-002-points-notifications.sql` once.
 
-### Committee Member role (read-only)
-
-Give a committee member a login with role **Committee Member** (Users & logins page, or
-`role = 'committee'` in `profiles`). They get an **Institution overview**: students per class,
-today's and monthly attendance with a trend chart, fees collected and outstanding, 2027 admissions,
-academic performance of the latest exam, monthly toppers & leaderboard, notices and the management
-committee — plus read-only Student directory, Fees, Admissions, Points, Notices and Committee pages.
-No add/edit/delete buttons are shown, and the database refuses every write from this role.
-They never see Aadhaar numbers (only the last 4 digits) or medical notes.
-
 ### Adding and editing students
 
 Student directory → **Add student**, or open a student → **Edit student** (admin & teachers).
@@ -137,7 +127,7 @@ previous school/madrasa, and medical info/special notes. It checks for duplicate
 numbers, 10-digit phone numbers, 6-digit PIN codes and the Aadhaar check digit.
 
 **Privacy:** Aadhaar and medical notes are stored in a separate table, `student_private`, that only
-admin and teachers can read (enforced by RLS). Everyone else — parents, students, committee members —
+admin and teachers can read (enforced by RLS). Everyone else — parents and students —
 only receives `aadhaar_last4`, filled in automatically by a trigger. WhatsApp messages to parents use
 the WhatsApp number when one is set.
 
@@ -149,7 +139,7 @@ Existing database? Run `supabase/upgrade-003-committee-student-details.sql` once
 
 - **Classes** — add (short code + English/Malayalam name + order), rename, delete. A class that
   still has students can't be deleted. Every page (Dashboard, Students, Attendance, Marks, Fees,
-  Points, Admissions, Committee overview, admission form) reads the class list from the database.
+  Points, Admissions, admission form) reads the class list from the database.
 - **Admission year** — e.g. 2027 → 2028. The admission form, tracker and labels follow it; each
   application is stored with its year, and students enrolled from it get that batch.
 - **Subjects** — add/rename/remove. Marks entry shows the current subjects; an exam that already has
@@ -173,8 +163,8 @@ turns the old fixed class/subject checks into a foreign key to `classes`, adds `
 
 **Existing database?** Run `supabase/upgrade_005_academic_suite.sql` once in the SQL Editor (after
 upgrades 001–004). It is safe to run twice. A fresh install only needs `schema.sql` (it has this as section 9).
-The upgrade also grants table permissions to `authenticated` (and read-only `classes` / `app_settings` /
-`committee` to `anon` for the public pages), so new tables don't give 403 errors. Row-level security still
+The upgrade also grants table permissions to `authenticated` (and read-only `classes` / `app_settings`
+to `anon` for the public pages), so new tables don't give 403 errors. Row-level security still
 decides which rows each person sees.
 
 1. **Daily attendance** (*Attendance*): the default is **Daily**: one mark per student per day
@@ -195,7 +185,7 @@ decides which rows each person sees.
    a *Notice board* page, and their dashboards show *Recent notices*.
 4. **Timetable & study materials**:
    - *Timetable*: a weekly grid for each class (Mon–Sat × periods) with subject and teacher. Admins and
-     teachers edit it there. Parents, students and the committee only view it. Phones show one day at a time.
+     teachers edit it there. Parents and students only view it. Phones show one day at a time.
    - Period times are set in Settings.
    - *Homework & materials*: parents and students see homework and study material for their class,
      with links.
@@ -212,28 +202,31 @@ New tables: `exams`, `exam_subjects`, `timetable`. New columns: `posts.link` and
 New settings: `academic_year`, `attendance_mode`, `periods`. Attendance now allows period 0 (the whole
 day) and status `E` (leave), and `marks.exam_id` now references `exams`.
 
-### Upgrade 008 — Teachers page & "View portal as"
+### Upgrade 009 — Four roles, Teachers page & "View portal as"
+
+**Roles:** Admin, Teacher, Parent, Student. The Committee Member role and the Committee page have been removed.
 
 **Teachers** (admin menu):
-- Add, edit and remove teacher logins: name, phone, login email, password, assigned classes and subjects.
-  - **Add:** creates the real login (role `teacher`) straight away. A share-login card with copy/WhatsApp follows.
+- Add, edit and remove teacher logins: name, phone, login email, password, assigned classes and assigned subjects.
+  - **Add:** creates the real login (role `teacher`) straight away.
   - **Edit:** can change the login email or set a new password.
-  - **Remove:** deletes the login.
 - **Assigned classes/subjects** (empty means all):
-  - The teacher sees only those classes everywhere: students, attendance, marks, timetable and fees.
+  - The teacher sees only those classes everywhere.
   - In Marks, other subjects' boxes are read-only.
-  - The database enforces this for **attendance and marks**: a teacher can't save them for other classes or subjects even outside the app.
-  - Other staff pages (fees, homework, points, fest) still follow the normal staff rules.
+  - In the timetable they can fill only free periods or their own subjects.
+- **Enforced in the database:** a teacher can save attendance and timetable only for their classes, and marks only for their classes and subjects. Admins always have full access.
 
 **View portal as** (header, admins only):
-- Switch between **Admin · Teacher · Parent · Student · Committee Member**, optionally picking a specific account. For example, *Rasheed Master* shows exactly his classes and subjects, and *Ashraf* (a parent account) shows only his children.
-- You see that role's menu, pages and read-only rules. An amber bar says **Previewing as …** — tap it to return to Admin. Nothing signs you out.
-- Note: anything you change while previewing is saved with *your* admin account.
+- Choose **Admin · Teacher · Parent · Student**, optionally picking a specific account.
+- An amber bar shows **Previewing as …** — tap it to return to Admin.
+- Note: anything you change while previewing is saved with your admin account.
 
 **Existing database?**
-1. Run `supabase/upgrade_008_teachers.sql` once. It is safe to run twice. It adds the columns `profiles.phone`, `assigned_classes` and `subjects`, the attendance/marks rules, and the grants.
-2. Redeploy the Edge Function: `supabase functions deploy admin-users` (new: teacher fields and changing a login email).
-3. A fresh `schema.sql` already includes this as section 12.
+1. Run `supabase/upgrade_009_roles_teachers.sql` once. It is safe to run twice, and it replaces upgrade 008 (if you ran 008, its `subjects` column becomes `assigned_subjects`).
+   - Committee logins become *parent* accounts with no children, so they see nothing. Remove them or give them a role in Users & logins.
+   - The old committee members table is hidden from the public but kept. To delete it, run `drop table public.committee;` separately.
+2. Redeploy the Edge Function: `supabase functions deploy admin-users`.
+3. A fresh `schema.sql` already includes all of this.
 
 ### App icon & branding
 
@@ -256,7 +249,7 @@ The official logo appears in several places:
 
 ### Upgrade 006 — SPARENZA Fest management
 
-**SPARENZA Fest** in the admin menu has these tabs. Admins and teachers can add, edit and delete in every tab; the committee can only read.
+**SPARENZA Fest** in the admin menu has these tabs. Admins and teachers can add, edit and delete in every tab.
 - **Editions & points**
   - **Show SPARENZA Live Scoreboard** switch (the same switch is also in Settings).
   - Fest editions (SPARENZA 2026, 2027 …). Create, edit, **Switch** (choose which edition is shown) and delete. A new edition can copy the teams, categories and point rules of the current one, so each year's data stays archived.
@@ -284,7 +277,7 @@ The official logo appears in several places:
 
 **Who can see the scoreboard:**
 - **While the live switch is on:** parents and students get a *SPARENZA Live* menu item and a banner on their dashboard. The public login page shows **SPARENZA Live Scoreboard & Results**, which needs no login and updates live.
-- **After you switch it off:** these disappear. The database then also stops sharing the fest tables with anyone except staff and the committee.
+- **After you switch it off:** these disappear. The database then also stops sharing the fest tables with anyone except staff.
 
 **Existing database?**
 1. Run `supabase/upgrade_006_sparenza_fest.sql` once, after upgrades 001–004. It is safe to run twice.
@@ -321,19 +314,20 @@ on their Marks page, and staff get the same button on the student profile.
 
 ### Who can see what (enforced in the database by RLS)
 
-| | Admin | Teacher | Committee | Parent | Student |
-|---|---|---|---|---|---|
-| Students, attendance, marks, fees, remarks | all | all | read | own child | self |
-| Aadhaar & medical notes | edit | edit | last 4 digits only | last 4 digits only | last 4 digits only |
-| Homework & notices | edit | edit | read | read | read + tick done |
-| Exams setup & timetable | edit | edit | read | read | read |
-| Class promotion, academic year | edit | — | — | — | — |
-| SPARENZA fest (teams, programs, chest numbers, results) | edit | edit | read | read while live | read while live (public too) |
-| Points | add/delete | add/delete | read + leaderboard | own child + leaderboard totals | own + leaderboard totals |
-| Notifications | — | — | — | own children | own |
-| 2027 applications | all | all | read | can submit | — |
-| Committee page | edit | read | read | read | read |
-| Users & logins page, roles | edit | — | — | — | — |
+| | Admin | Teacher | Parent | Student |
+|---|---|---|---|---|
+| Students, fees, remarks | all | all (their classes shown) | own child | self |
+| Attendance & timetable | edit | edit their classes | read own child | read self |
+| Marks | edit | edit their classes & subjects | own child | self |
+| Aadhaar & medical notes | edit | edit | last 4 digits only | last 4 digits only |
+| Homework & notices | edit | edit | read | read + tick done |
+| Exams setup | edit | edit | read | read |
+| Class promotion, academic year | edit | — | — | — |
+| SPARENZA fest | edit | edit | read while live | read while live (public too) |
+| Points | add/delete | add/delete | own child + leaderboard totals | own + leaderboard totals |
+| Notifications | — | — | own children | own |
+| 2027 applications | all | all | can submit | — |
+| Teachers, Users & logins, Settings, View portal as | edit | — | — | — |
 
 ## Deploy
 
@@ -366,16 +360,15 @@ src/
     admin/                Dashboard, Students, Attendance, Marks, Points, Fees, Posts, Admissions, Users
     parent/               Overview, Fees & notices
     student/              Dashboard, Analysis
-    committee/            Institution overview (read-only)
     shared/MyPoints.jsx   parent/student points & rank
     fest/                 SPARENZA: setup, programs, participants, results, live scoreboard (lib/fest.js = scoring)
     shared/               Attendance calendar, Marks & progress card, Timetable, ClassBoard (notices / materials)
-    Committee.jsx, Login.jsx
+    Login.jsx
 supabase/schema.sql       database, security rules, receipt numbers, photo bucket (sections 1–9)
 supabase/upgrade_005_academic_suite.sql   upgrade for an existing database
 supabase/upgrade_006_sparenza_fest.sql    SPARENZA fest module (after upgrade 004)
 supabase/upgrade_007_class_periods.sql    class-wise period timings, 12 periods (after upgrade 005)
-supabase/upgrade_008_teachers.sql         teachers: phone, classes, subjects (+ redeploy admin-users)
+supabase/upgrade_009_roles_teachers.sql   4 roles (committee removed), teachers' classes & subjects (+ redeploy admin-users)
 supabase/functions/admin-users/   Edge Function: create login, reset password, remove login
 scripts/seed.mjs          loads the sample data into Supabase
 ```

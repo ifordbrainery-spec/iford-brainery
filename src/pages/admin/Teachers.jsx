@@ -1,7 +1,7 @@
 // Admin → Teachers: add / edit / remove teacher logins with phone, assigned classes and subjects.
 // A teacher account is a normal login (profiles.role = 'teacher'), so they can sign in right away.
 // Assigned classes/subjects limit what the teacher sees, and the database lets them save attendance
-// and marks only for those (supabase/upgrade_008_teachers.sql). Empty = all classes / all subjects.
+// and timetable only for their classes, and marks only for their classes & subjects (supabase/upgrade_009_roles_teachers.sql). Empty = all classes / all subjects.
 import { useEffect, useState } from 'react';
 import { Icon } from '../../components/Icon.jsx';
 import { Avatar, Badge, Btn, Card, Empty, Field, Modal } from '../../components/ui.jsx';
@@ -38,7 +38,7 @@ function TeacherForm({ teacher, list, onClose, onSaved }) {
   const edit = !!teacher;
   const [f, setF] = useState({
     full_name: teacher?.full_name || '', phone: teacher?.phone || '', email: teacher?.email || '',
-    password: edit ? '' : generatePassword(), assigned_classes: teacher?.assigned_classes || [], subjects: teacher?.subjects || [],
+    password: edit ? '' : generatePassword(), assigned_classes: teacher?.assigned_classes || [], assigned_subjects: teacher?.assigned_subjects || [],
   });
   const [err, setErr] = useState({});
   const [busy, setBusy] = useState(false);
@@ -57,7 +57,7 @@ function TeacherForm({ teacher, list, onClose, onSaved }) {
     setErr(er); setFail('');
     if (Object.keys(er).length) return;
     setBusy(true);
-    const data = { full_name: f.full_name.trim(), phone: f.phone.trim() || null, assigned_classes: f.assigned_classes, subjects: f.subjects };
+    const data = { full_name: f.full_name.trim(), phone: f.phone.trim() || null, assigned_classes: f.assigned_classes, assigned_subjects: f.assigned_subjects };
     try {
       if (!edit) {
         await UsersService.create({ ...data, email: f.email.trim(), password: f.password, role: 'teacher', student_ids: [] });
@@ -84,7 +84,7 @@ function TeacherForm({ teacher, list, onClose, onSaved }) {
           </div>
         </Field>
         <Chips label={t('assigned_classes')} allLabel={t('all_classes')} all={classes} value={f.assigned_classes} onChange={(v) => set('assigned_classes', v)} />
-        <Chips label={t('subjects_t')} allLabel={t('all_subjects')} all={subs} value={f.subjects} onChange={(v) => set('subjects', v)} />
+        <Chips label={t('subjects_t')} allLabel={t('all_subjects')} all={subs} value={f.assigned_subjects} onChange={(v) => set('assigned_subjects', v)} />
         <p className="text-xs text-slate-500">{t('teacher_scope_help')}</p>
         {fail && <p className="text-sm text-rose-600">{fail}</p>}
         <div className="flex justify-end gap-2"><Btn kind="ghost" on={onClose}>{t('cancel')}</Btn><Btn type="submit" disabled={busy}>{busy ? t('saving') : t('save')}</Btn></div>
@@ -145,7 +145,7 @@ export function Teachers() {
                   {(u.assigned_classes || []).length ? u.assigned_classes.map((c) => <Badge key={c} k="blue">{clsName(c)}</Badge>) : <Badge k="gray">{t('all_classes')}</Badge>}
                 </div>
                 <div className="flex flex-wrap gap-1 items-center"><span className="text-slate-500 mr-1">{t('subjects_t')}:</span>
-                  {(u.subjects || []).length ? u.subjects.map((s) => <Badge key={s} k="green">{t('sub_' + s)}</Badge>) : <Badge k="gray">{t('all_subjects')}</Badge>}
+                  {(u.assigned_subjects || []).length ? u.assigned_subjects.map((s) => <Badge key={s} k="green">{t('sub_' + s)}</Badge>) : <Badge k="gray">{t('all_subjects')}</Badge>}
                 </div>
               </div>
               <div className="flex gap-2 mt-auto pt-1">

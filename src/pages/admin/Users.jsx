@@ -4,7 +4,7 @@ import { Avatar, Badge, Btn, Card, Empty, Field, Modal, Seg, WaBtn } from '../..
 import { useApp } from '../../context.js';
 import { ROLES, UsersService, generatePassword, validEmail } from '../../services/usersService.js';
 
-const ROLE_COLOR = { admin: 'blue', teacher: 'green', committee: 'violet', parent: 'yellow', student: 'gray' };
+const ROLE_COLOR = { admin: 'blue', teacher: 'green', parent: 'yellow', student: 'gray' };
 const needsStudents = (r) => r === 'parent' || r === 'student';
 
 // Admin-only: who can sign in, their role, and which students a parent/student account can see.

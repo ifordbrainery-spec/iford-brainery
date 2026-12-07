@@ -1,5 +1,5 @@
 // Demo data generator: 57 students (classes 7 & 9), ~40 school days of period-wise attendance,
-// exam marks, fees, remarks, homework/notices, 2027 applicants and committee members.
+// exam marks, fees, remarks, homework/notices, 2027 applicants.
 // Used by demo mode and by scripts/seed.mjs. Deterministic: same data on every run.
 import { CURM, DEFAULT_CLASSES, DEFAULT_EXAMS, DEFAULT_PERIODS, DEFAULT_POINT_CATS, DEFAULT_SETTINGS, FEE_MONTHS, SUBJ } from './constants.js';
 import { setSchool } from '../lib/school.js';
@@ -161,23 +161,6 @@ export function makeSeed() {
   const AP = [["Muhammed Hamdan", "മുഹമ്മദ് ഹംദാൻ", "7", "GUPS Kottakkal", "applied"], ["Fathima Rida", "ഫാത്തിമ റിദ", "7", "AMLPS Tirur", "interview"], ["Abdulla Ziyad", "അബ്ദുല്ല സിയാദ്", "9", "GHSS Edappal", "admitted"], ["Nihla Sherin", "നിഹ്‌ല ഷെറിൻ", "7", "AUPS Valanchery", "waiting"], ["Muhammed Shahid", "മുഹമ്മദ് ഷാഹിദ്", "9", "MES School Ponnani", "interview"], ["Aysha Nourin", "ആയിഷ നൗറിൻ", "7", "GMUPS Tanur", "applied"], ["Rayyan Ali", "റയ്യാൻ അലി", "7", "AUPS Kuttippuram", "applied"], ["Hadi Rahman", "ഹാദി റഹ്മാൻ", "9", "PPMHSS Kottakkal", "waiting"], ["Swaliha Fathima", "സ്വാലിഹ ഫാത്തിമ", "9", "GHSS Tirur", "applied"], ["Muhammed Afrin", "മുഹമ്മദ് അഫ്രിൻ", "7", "AMUPS Parappanangadi", "interview"], ["Ihsan Ahmed", "ഇഹ്‌സാൻ അഹമ്മദ്", "7", "GUPS Edappal", "applied"], ["Nadha Mariyam", "നദ മറിയം", "9", "IUHSS Valanchery", "applied"]];
   const applicants = AP.map((a, i) => ({ id: "a" + i, name: { en: a[0], ml: a[1] }, cls: a[2], prev: a[3], status: a[4], dob: `${a[2] === "7" ? 2015 : 2013}-${pad(i % 12 + 1)}-${pad(i * 2 + 3)}`, parent: FATH[i * 4 % 15][0], phone: `+91 ${90480 + i} ${String(31200 + i * 137).padStart(5, "0")}`, address: PLACE[i % 8][0] + ", Malappuram", date: addDays(TODAY, -(2 + i * 3)), enrolled: null, year: 2027 }));
   [3, 6, 10].forEach((i) => { applicants[i].cls = "6"; });
-  const M = (role, en, ml, phone, msg) => ({ id: uid(), role, name: { en, ml }, phone, photo: null, msg: msg || null });
-  const committee = [
-    M("chief", "K. P. Abdul Hameed Haji", "കെ. പി. അബ്ദുൽ ഹമീദ് ഹാജി", "+91 94470 10001", { en: "Knowledge with good character is the light we hope every child carries out of these doors.", ml: "സ്വഭാവ മഹിമയോടു കൂടിയ അറിവാണ് ഓരോ കുട്ടിയും ഈ വാതിലുകളിലൂടെ കൊണ്ടുപോകേണ്ട വെളിച്ചം." }),
-    M("patron", "Dr. M. A. Rasheed", "ഡോ. എം. എ. റഷീദ്", "+91 94470 10002"),
-    M("patron", "V. K. Moideen Kutty", "വി. കെ. മൊയ്തീൻ കുട്ടി", "+91 94470 10003"),
-    M("advisor", "Prof. N. Abdul Latheef", "പ്രൊഫ. എൻ. അബ്ദുൽ ലത്തീഫ്", "+91 94470 10004"),
-    M("advisor", "Adv. P. Shareef", "അഡ്വ. പി. ഷരീഫ്", "+91 94470 10005"),
-    M("advisor", "T. Zainaba", "ടി. സൈനബ", "+91 94470 10006"),
-    M("president", "A. K. Muhammed Musthafa", "എ. കെ. മുഹമ്മദ് മുസ്തഫ", "+91 94470 20001", { en: "Our doors are open to every family that seeks a balanced education.", ml: "സന്തുലിതമായ വിദ്യാഭ്യാസം ആഗ്രഹിക്കുന്ന എല്ലാ കുടുംബങ്ങൾക്കും ഞങ്ങളുടെ വാതിലുകൾ തുറന്നിരിക്കുന്നു." }),
-    M("secretary", "K. Noushad", "കെ. നൗഷാദ്", "+91 94470 20002"),
-    M("treasurer", "P. M. Basheer", "പി. എം. ബഷീർ", "+91 94470 20003"),
-    M("principal", "Abdul Jaleel Hudawi", "അബ്ദുൽ ജലീൽ ഹുദവി", "+91 94470 20004", { en: "Every child learns differently; our teachers walk beside each one.", ml: "ഓരോ കുട്ടിയും വ്യത്യസ്തമായാണ് പഠിക്കുന്നത്; ഓരോരുത്തരുടെയും കൂടെ ഞങ്ങളുടെ അധ്യാപകരുണ്ട്." }),
-    M("director", "Dr. Fasal Rahman", "ഡോ. ഫസൽ റഹ്മാൻ", "+91 94470 20005"),
-    M("exec", "M. Haris", "എം. ഹാരിസ്", "+91 94470 20006"),
-    M("exec", "K. T. Siddique", "കെ. ടി. സിദ്ദീഖ്", "+91 94470 20007"),
-    M("exec", "Shameera Nasrin", "ഷമീറ നസ്രിൻ", "+91 94470 20008")
-  ];
   // points: a few entries per student over the last ~9 weeks, mostly positive
   const points = [];
   const PC = Object.fromEntries(DEFAULT_POINT_CATS.map((c) => [c.id, c]));
@@ -213,7 +196,7 @@ export function makeSeed() {
   } });
   settings.fest_live = true; settings.fest_edition = 'fe_2026'; // demo: the fest is on
   const fest = makeFest(students, TODAY);
-  let seed = { v: 9, fest, classes, settings, pointCats, exams, timetable, seed: TODAY, students, attendance, marks, payments, seq, remarks, posts, applicants, committee, done: {}, points, notifications: [], notifRead: {}, private: priv };
+  let seed = { v: 9, fest, classes, settings, pointCats, exams, timetable, seed: TODAY, students, attendance, marks, payments, seq, remarks, posts, applicants, done: {}, points, notifications: [], notifRead: {}, private: priv };
   // recent events → parent notifications (as the database triggers would have created them)
   const at = (d) => d + 'T10:00:00';
   const since = addDays(TODAY, -12);

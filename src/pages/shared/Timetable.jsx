@@ -11,7 +11,10 @@ const DAYS = [1, 2, 3, 4, 5, 6];
 const dayName = (wd, loc, style = 'short') => new Date(2026, 10, 1 + wd).toLocaleDateString(loc, { weekday: style }); // 2 Nov 2026 is a Monday
 
 export function Timetable({ sid }) {
-  const { state, D, dispatch, t, lang, toast, canEdit } = useApp();
+  const { state, D, dispatch, t, lang, toast, canEdit, scope } = useApp();
+  // a teacher with assigned subjects fills only free periods or their own subjects; other cells stay locked
+  const mySubs = scope?.subjects || null;
+  const mine = (sub) => !mySubs || !sub || mySubs.includes(sub);
   const loc = lang === 'ml' ? 'ml-IN' : 'en-IN';
   const fixed = sid ? D.byId[sid]?.cls : null;
   const [pick, setPick] = useState(() => firstClass(state.students));
@@ -39,11 +42,15 @@ export function Timetable({ sid }) {
   const Cell = ({ wd, p }) => {
     const k = `${wd}|${p}`;
     if (edit) {
+      const saved = cellOf(wd, p)?.sub;
+      if (!mine(saved)) {
+        return <div title={t('not_your_subject')} className="rounded-lg bg-slate-50 px-2 py-1.5 text-sm text-slate-500"><Icon n="lock" s={12} /> {t('sub_' + saved)}{cellOf(wd, p)?.teacher ? <div className="text-xs">{cellOf(wd, p).teacher}</div> : null}</div>;
+      }
       return (
         <div className="space-y-1">
           <select className="fld !min-h-[36px] !py-1 text-sm" value={edit[k].sub} onChange={(e) => setCell(k, 'sub', e.target.value)} aria-label={`${dayName(wd, loc)} P${p}`}>
             <option value="">—</option>
-            {subjects().map((sj) => <option key={sj} value={sj}>{t('sub_' + sj)}</option>)}
+            {subjects().filter((sj) => !mySubs || mySubs.includes(sj)).map((sj) => <option key={sj} value={sj}>{t('sub_' + sj)}</option>)}
           </select>
           <input className="fld !min-h-[34px] !py-1 text-xs" placeholder={t('teacher')} value={edit[k].teacher} onChange={(e) => setCell(k, 'teacher', e.target.value)} />
         </div>

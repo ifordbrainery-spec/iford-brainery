@@ -42,10 +42,10 @@ export function FestAdmin() {
   );
 }
 
-// parents, students, committee: the scoreboard (only offered while the live switch is on, except for the committee)
+// parents & students: the scoreboard (only offered while the live switch is on)
 export function FestLive() {
-  const { state, t, role } = useApp();
-  if (!state.settings.fest_live && role !== 'committee') return <Card c="p-6 text-center text-slate-500">{t('fest_not_live')}</Card>;
+  const { state, t } = useApp();
+  if (!state.settings.fest_live) return <Card c="p-6 text-center text-slate-500">{t('fest_not_live')}</Card>;
   return <FestScoreboard />;
 }
 

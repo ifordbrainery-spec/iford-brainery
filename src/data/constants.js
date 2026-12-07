@@ -1,4 +1,4 @@
-// Fixed settings: period times, academic-year months, exam calendar, committee roles.
+// Fixed settings: period times, academic-year months, exam calendar.
 // Classes, subjects, fee categories, admission year and point activities are managed in the app
 // (Settings page) — their starting values are the DEFAULT_* lists below.
 import { TODAY, parseD } from '../lib/utils.js';
@@ -49,10 +49,6 @@ export const DEFAULT_PERIODS = [
   { start: "09:30", end: "10:15" }, { start: "10:15", end: "11:00" }, { start: "11:15", end: "12:00" },
   { start: "12:00", end: "12:45" }, { start: "13:45", end: "14:30" }, { start: "14:30", end: "15:15" },
 ];
-
-export const ROLES = ["chief", "patron", "advisor", "president", "secretary", "treasurer", "principal", "director", "exec"];
-
-export const PATRON_ROLES = ["chief", "patron", "advisor"];
 
 // Subjects for each period of a class on a date: from the class timetable (Timetable page).
 // Classes with no timetable yet fall back to a simple rotation of the subject list.

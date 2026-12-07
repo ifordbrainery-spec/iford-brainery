@@ -2,12 +2,12 @@
 -- Run once in Supabase → SQL Editor. Safe to read top to bottom:
 --   1. tables   2. role helpers   3. row-level security   4. receipt numbers   5. photo storage
 --   6. points, ranking & parent notifications (triggers + realtime)
---   7. committee member role (read-only) & student details (Aadhaar kept in a staff-only table)
+--   7. roles (admin, teacher, parent, student) & student details (Aadhaar kept in a staff-only table)
 --   8. dynamic classes, settings (admission year, subjects, fee categories) & point activities
 --   9. academic suite: daily attendance + leave, exams & subjects per class, timetable, notices, promotion
 --  10. class-wise period timings (up to 12 periods)
 --  11. SPARENZA fest: editions, teams, categories, programs, chest numbers, results, live scoreboard
---  12. teachers: phone, assigned classes & subjects (database-enforced for attendance & marks)
+--  12. teachers: phone, assigned classes & subjects (database-enforced for attendance, marks & timetable)
 --
 -- Bilingual text (names, titles, messages) is stored as jsonb: {"en": "...", "ml": "..."}
 -- or a plain JSON string when only one language was typed.
@@ -109,16 +109,6 @@ create table public.applicants (                                   -- 2027 admis
   created_at           timestamptz not null default now()
 );
 
-create table public.committee (                                    -- management & patron committee
-  id          text primary key,
-  role        text not null check (role in ('chief', 'patron', 'advisor', 'president', 'secretary', 'treasurer', 'principal', 'director', 'exec')),
-  name        jsonb not null,
-  phone       text,
-  photo       text,
-  msg         jsonb,
-  created_at  timestamptz not null default now()
-);
-
 -- One row per login. Create the user in Authentication → Users, then insert here.
 create table public.profiles (
   id           uuid primary key references auth.users (id) on delete cascade,
@@ -152,7 +142,7 @@ language sql stable security definer set search_path = public as $$
 $$;
 
 -- ───────────────────────── 3. Row-level security ─────────────────────────
--- Staff (admin/teacher): school records. Admin only: committee and user roles.
+-- Staff (admin/teacher): school records. Admin only: user roles.
 -- Parents & students: only their own child's rows.
 
 alter table public.students      enable row level security;
@@ -163,7 +153,6 @@ alter table public.remarks       enable row level security;
 alter table public.posts         enable row level security;
 alter table public.homework_done enable row level security;
 alter table public.applicants    enable row level security;
-alter table public.committee     enable row level security;
 alter table public.profiles      enable row level security;
 
 -- staff: full access to school records
@@ -175,7 +164,6 @@ create policy staff_all on public.remarks       for all to authenticated using (
 create policy staff_all on public.posts         for all to authenticated using (is_staff()) with check (is_staff());
 create policy staff_all on public.homework_done for all to authenticated using (is_staff()) with check (is_staff());
 create policy staff_all on public.applicants    for all to authenticated using (is_staff()) with check (is_staff());
-create policy admin_all on public.committee     for all to authenticated using (is_admin()) with check (is_admin());
 create policy admin_all on public.profiles      for all to authenticated using (is_admin()) with check (is_admin());
 
 -- families: read their own child's records
@@ -189,9 +177,8 @@ create policy family_read on public.remarks    for select to authenticated using
 create policy family_done on public.homework_done for all to authenticated
   using (student_id = any (my_students())) with check (student_id = any (my_students()));
 
--- everyone signed in reads notices/homework; the committee page is public
+-- everyone signed in reads notices/homework
 create policy read_posts     on public.posts     for select to authenticated using (true);
-create policy read_committee on public.committee for select to anon, authenticated using (true);
 
 -- anyone (even without an account) can submit a 2027 application, but not read others'
 create policy apply_public on public.applicants for insert to anon, authenticated
@@ -398,7 +385,7 @@ alter table public.students add column if not exists prev_school   text;
 alter table public.students add column if not exists aadhaar_last4 text;    -- filled automatically from student_private
 
 -- Sensitive details live in their own table: only admin & teachers can read or write it.
--- Parents, students and committee members never receive these rows (they only see aadhaar_last4).
+-- Parents and students never receive these rows (they only see aadhaar_last4).
 create table if not exists public.student_private (
   student_id     text primary key references public.students (id) on delete cascade,
   aadhaar        text check (aadhaar is null or aadhaar ~ '^[2-9][0-9]{11}$'),
@@ -423,29 +410,11 @@ drop trigger if exists student_private_sync on public.student_private;
 create trigger student_private_sync before insert or update on public.student_private
   for each row execute function trg_student_private_sync();
 
--- ───────────────────────── Committee Member role ─────────────────────────
-
+-- ───────────────────────── Roles ─────────────────────────
+-- Four roles: admin, teacher, parent, student.
 alter table public.profiles drop constraint if exists profiles_role_check;
 alter table public.profiles add constraint profiles_role_check
-  check (role in ('admin', 'teacher', 'committee', 'parent', 'student'));
-
-create or replace function public.is_committee() returns boolean
-language sql stable security definer set search_path = public as $$
-  select coalesce((select role = 'committee' from profiles where id = auth.uid()), false)
-$$;
-
--- Read-only access to school records (no insert/update/delete policies → every write is refused).
--- Deliberately NOT granted: student_private (Aadhaar, medical notes), notifications, profiles of others.
-do $$
-declare t text;
-begin
-  foreach t in array array['students', 'attendance', 'marks', 'payments', 'remarks', 'posts',
-                           'homework_done', 'applicants', 'committee', 'points']
-  loop
-    execute format('drop policy if exists committee_read on public.%I', t);
-    execute format('create policy committee_read on public.%I for select to authenticated using (is_committee())', t);
-  end loop;
-end $$;
+  check (role in ('admin', 'teacher', 'parent', 'student'));
 
 -- ═════════════════════════ 8. Dynamic classes, settings & point activities ═════════════════════════
 
@@ -794,8 +763,8 @@ grant select, insert, update, delete on table
   public.attendance, public.marks, public.posts, public.students, public.app_settings, public.classes
 to authenticated;
 
--- anon (not signed in): only what the public pages need — the admission form and the committee page
-grant select on table public.classes, public.app_settings, public.committee to anon;
+-- anon (not signed in): only what the public pages need — the admission form
+grant select on table public.classes, public.app_settings to anon;
 
 grant usage, select on all sequences in schema public to authenticated;
 
@@ -982,8 +951,8 @@ begin
     execute format('alter table public.%I enable row level security', t);
     execute format('drop policy if exists fest_read on public.%I', t);
     execute format('drop policy if exists staff_all on public.%I', t);
-    -- read: staff & committee always; everyone (also not signed in) while the scoreboard is live
-    execute format('create policy fest_read on public.%I for select to anon, authenticated using (fest_public() or is_staff() or is_committee())', t);
+    -- read: staff always; everyone (also not signed in) while the scoreboard is live
+    execute format('create policy fest_read on public.%I for select to anon, authenticated using (fest_public() or is_staff())', t);
     -- write: admin & teachers
     execute format('create policy staff_all on public.%I for all to authenticated using (is_staff()) with check (is_staff())', t);
   end loop;
@@ -1025,20 +994,80 @@ begin
   end if;
 end $$;
 
--- ═════════════════════════ 12. Teachers: phone, assigned classes & subjects (upgrade 008) ═════════════════════════
--- Same as supabase/upgrade_008_teachers.sql.
+-- ═════════════════════════ 12. Teachers: phone, assigned classes & subjects (upgrade 009) ═════════════════════════
+-- Same as supabase/upgrade_009_roles_teachers.sql (on a fresh install its clean-up steps simply find nothing to do).
 
--- ───────────── 1. New profile columns ─────────────
-alter table public.profiles add column if not exists phone            text;
-alter table public.profiles add column if not exists assigned_classes text[] not null default '{}';
-alter table public.profiles add column if not exists subjects         text[] not null default '{}';
+-- ───────────── 1. Remove the committee role ─────────────
+
+do $$
+declare n int;
+begin
+  update public.profiles set role = 'parent', student_ids = '{}' where role = 'committee';
+  get diagnostics n = row_count;
+  if n > 0 then raise notice '% committee login(s) switched to parent with no children — review them in Users & logins', n; end if;
+end $$;
+
+alter table public.profiles drop constraint if exists profiles_role_check;
+alter table public.profiles add constraint profiles_role_check check (role in ('admin', 'teacher', 'parent', 'student'));
+
+-- read-only committee policies (upgrade 003) and the committee part of the fest read rule (upgrade 006)
+do $$
+declare t text;
+begin
+  foreach t in array array['students', 'attendance', 'marks', 'payments', 'remarks', 'posts',
+                           'homework_done', 'applicants', 'committee', 'points']
+  loop
+    if to_regclass('public.' || t) is not null then
+      execute format('drop policy if exists committee_read on public.%I', t);
+    end if;
+  end loop;
+  foreach t in array array['fest_editions', 'fest_teams', 'fest_categories', 'fest_programs',
+                           'fest_participants', 'fest_entries', 'fest_results']
+  loop
+    if to_regclass('public.' || t) is not null then
+      execute format('drop policy if exists fest_read on public.%I', t);
+      execute format('create policy fest_read on public.%I for select to anon, authenticated using (fest_public() or is_staff())', t);
+    end if;
+  end loop;
+end $$;
+
+drop function if exists public.is_committee();
+
+-- The old committee members list (table "committee") is no longer used by the app.
+-- It is hidden from the public here but its rows are kept. To delete it for good, run separately:
+--   drop table if exists public.committee;
+do $$
+begin
+  if to_regclass('public.committee') is not null then
+    execute 'revoke all on table public.committee from anon';
+    execute 'drop policy if exists read_committee on public.committee';
+  end if;
+end $$;
+
+-- ───────────── 2. Teachers: phone, assigned classes & subjects ─────────────
+
+alter table public.profiles add column if not exists phone             text;
+alter table public.profiles add column if not exists assigned_classes  text[] not null default '{}';
+alter table public.profiles add column if not exists assigned_subjects text[] not null default '{}';
+
+-- upgrade 008 called the subjects column "subjects": copy it over, then remove it
+do $$
+begin
+  if exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'profiles' and column_name = 'subjects') then
+    execute 'update public.profiles set assigned_subjects = subjects where cardinality(assigned_subjects) = 0 and subjects is not null';
+    execute 'alter table public.profiles drop column subjects';
+  end if;
+end $$;
+
+-- only teachers carry assignments
+update public.profiles set assigned_classes = '{}', assigned_subjects = '{}'
+ where role <> 'teacher' and (cardinality(assigned_classes) > 0 or cardinality(assigned_subjects) > 0);
 
 alter table public.profiles drop constraint if exists profiles_phone_check;
 alter table public.profiles add constraint profiles_phone_check check (phone is null or phone ~ '^\+?[0-9 ()-]{6,20}$');
-
 create index if not exists profiles_role_idx on public.profiles (role);
 
--- ───────────── 2. Helpers: what does the signed-in teacher handle? ─────────────
+-- what the signed-in teacher handles (empty = everything)
 create or replace function public.my_classes() returns text[]
 language sql stable security definer set search_path = public as $$
   select coalesce((select assigned_classes from profiles where id = auth.uid()), '{}')
@@ -1046,16 +1075,16 @@ $$;
 
 create or replace function public.my_subjects() returns text[]
 language sql stable security definer set search_path = public as $$
-  select coalesce((select subjects from profiles where id = auth.uid()), '{}')
+  select coalesce((select assigned_subjects from profiles where id = auth.uid()), '{}')
 $$;
 
--- admin: always; teacher: when no classes are assigned, or the class is one of theirs
+-- admin: always · teacher: no classes assigned, or the class is theirs
 create or replace function public.teaches_class(p_class text) returns boolean
 language sql stable security definer set search_path = public as $$
   select is_admin() or (is_staff() and (cardinality(my_classes()) = 0 or p_class = any (my_classes())))
 $$;
 
--- class rule above + (no subjects assigned, or the subject is one of theirs)
+-- the class rule + (no subjects assigned, or the subject is theirs)
 create or replace function public.teaches(p_class text, p_subject text) returns boolean
 language sql stable security definer set search_path = public as $$
   select teaches_class(p_class) and (is_admin() or cardinality(my_subjects()) = 0 or p_subject = any (my_subjects()))
@@ -1063,7 +1092,9 @@ $$;
 
 grant execute on function public.my_classes(), public.my_subjects(), public.teaches_class(text), public.teaches(text, text) to authenticated;
 
--- ───────────── 3. Attendance & marks: teachers write only their classes / subjects ─────────────
+-- ───────────── 3. Attendance, marks & timetable: teachers write only their own ─────────────
+-- (reading stays: all staff; parents/students keep their own family_read rules)
+
 drop policy if exists staff_all    on public.attendance;
 drop policy if exists staff_read   on public.attendance;
 drop policy if exists staff_insert on public.attendance;
@@ -1088,9 +1119,25 @@ create policy staff_update on public.marks for update to authenticated
 create policy staff_delete on public.marks for delete to authenticated
   using (teaches((select s.class from students s where s.id = student_id), subject));
 
+-- timetable (from upgrade 005): everyone signed in reads it; teachers change only their classes
+do $$
+begin
+  if to_regclass('public.timetable') is not null then
+    execute 'drop policy if exists staff_all    on public.timetable';
+    execute 'drop policy if exists staff_insert on public.timetable';
+    execute 'drop policy if exists staff_update on public.timetable';
+    execute 'drop policy if exists staff_delete on public.timetable';
+    execute 'create policy staff_insert on public.timetable for insert to authenticated with check (teaches_class(class))';
+    execute 'create policy staff_update on public.timetable for update to authenticated using (teaches_class(class)) with check (teaches_class(class))';
+    execute 'create policy staff_delete on public.timetable for delete to authenticated using (teaches_class(class))';
+    execute 'grant select, insert, update, delete on table public.timetable to authenticated';
+  end if;
+end $$;
+
 -- ───────────── 4. Permissions (no 403 errors) ─────────────
--- profiles: admins manage every row (policy admin_all); each user reads their own row (own_profile).
--- Not granted to anon on purpose: profiles hold teachers' phone numbers and login emails.
+-- profiles: admins manage all rows (admin_all); everyone reads their own row (own_profile).
+-- Not granted to anon on purpose: profiles hold phone numbers and login emails.
 grant usage on schema public to anon, authenticated;
 grant select, insert, update, delete on table public.profiles, public.attendance, public.marks to authenticated;
+grant select on table public.classes, public.app_settings to anon;   -- public admission form
 grant usage, select on all sequences in schema public to authenticated;
