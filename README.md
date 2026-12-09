@@ -202,6 +202,22 @@ New tables: `exams`, `exam_subjects`, `timetable`. New columns: `posts.link` and
 New settings: `academic_year`, `attendance_mode`, `periods`. Attendance now allows period 0 (the whole
 day) and status `E` (leave), and `marks.exam_id` now references `exams`.
 
+### Upgrade 010 — Edit & delete students, delete classes
+
+**Student directory:** every card has ✏️ **Edit** (admin & teachers) and 🗑 **Delete** (admins only); both are also inside the student's profile.
+- **Edit** opens the full form, pre-filled. Duplicate roll numbers and admission numbers are blocked.
+- **Delete** asks *"Are you sure you want to delete [Name]?"* and lists what will go with the student:
+  - attendance, marks, fee receipts, points, remarks and notifications;
+  - Aadhaar and medical notes.
+  - Parent and student logins stay; only their link to this child is removed. A fest chest number stays as a guest entry.
+  - The database does all of this in one step (`delete_student`), so links to other records never block the delete.
+
+**Settings → Classes:** add new classes, or delete a class that has **no students** (for example Class 6).
+- The confirmation lists what goes with the class: its admission applications, notices and homework, timetable and exam subject setup. The class is also removed from any teacher it was assigned to.
+- A class that still has students is refused. Move the students first (Class promotion) or delete them.
+
+**Existing database?** Run `supabase/upgrade_010_delete_students_classes.sql` once. It is safe to run twice. A fresh `schema.sql` already includes it as section 13.
+
 ### Upgrade 009 — Four roles, Teachers page & "View portal as"
 
 **Roles:** Admin, Teacher, Parent, Student. The Committee Member role and the Committee page have been removed.
@@ -369,6 +385,7 @@ supabase/upgrade_005_academic_suite.sql   upgrade for an existing database
 supabase/upgrade_006_sparenza_fest.sql    SPARENZA fest module (after upgrade 004)
 supabase/upgrade_007_class_periods.sql    class-wise period timings, 12 periods (after upgrade 005)
 supabase/upgrade_009_roles_teachers.sql   4 roles (committee removed), teachers' classes & subjects (+ redeploy admin-users)
+supabase/upgrade_010_delete_students_classes.sql   delete a student / an unused class safely
 supabase/functions/admin-users/   Edge Function: create login, reset password, remove login
 scripts/seed.mjs          loads the sample data into Supabase
 ```

@@ -10,6 +10,7 @@ import { CURM, FEE_MONTHS } from '../../data/constants.js';
 import { MAX_PERIODS, classList, classOpts } from '../../lib/school.js';
 import { DEFAULT_PERIODS } from '../../data/constants.js';
 import { LiveSwitch } from '../fest/FestSetup.jsx';
+import { ConfirmDelete } from '../../components/ConfirmDelete.jsx';
 import { money } from '../../lib/utils.js';
 
 const slug = (v) => String(v || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 24);
@@ -88,8 +89,16 @@ function ClassForm({ c, onClose }) {
 function Classes() {
   const { state, dispatch, t, tx, toast } = useApp();
   const [edit, setEdit] = useState(undefined);
-  const [armed, tap] = useArm();
+  const [del, setDel] = useState(null);
   const list = classList();
+  // what goes with a class (only a class without students can be deleted)
+  const parts = (id) => [
+    [t('del_apps'), state.applicants.filter((a) => a.cls === id).length],
+    [t('del_posts'), state.posts.filter((p) => p.cls === id).length],
+    [t('del_tt'), (state.timetable || []).filter((r) => r.cls === id).length],
+    [t('del_exam_setup'), (state.exams || []).filter((e) => e.subjects?.[id]?.length).length],
+    [t('del_att'), Object.keys(state.attendance).filter((k) => k.split('|')[1] === id).length],
+  ];
   return (
     <Card c="p-5">
       <H right={<Btn c="!min-h-[38px]" on={() => setEdit(null)}><Icon n="plus" s={15} />{t('add_class')}</Btn>}>{t('classes')}</H>
@@ -97,15 +106,21 @@ function Classes() {
         {list.map((c) => {
           const n = state.students.filter((s) => s.cls === c.id).length;
           return (
-            <Row key={c.id} title={tx(c.name)} sub={`${t('class_code')}: ${c.id}`} armed={armed === c.id}
+            <Row key={c.id} title={tx(c.name)} sub={`${t('class_code')}: ${c.id}`} armed={false}
               badges={<Badge k={n ? 'blue' : 'gray'}>{n} {t('students_n')}</Badge>}
-              onEdit={() => setEdit(c)} delLabel={t('del')}
-              onDelete={() => (n ? toast(t('class_has_students')) : tap(c.id, async () => { if (await dispatch({ type: 'CLASS_DEL', id: c.id })) toast(t('removed')); }))} />
+              onEdit={() => setEdit(c)} delLabel={`${t('delete_class')} — ${tx(c.name)}`}
+              onDelete={() => (n ? toast(t('class_has_students_n').replace('{n}', n)) : setDel(c))} />
           );
         })}
       </ul>
       {!list.length && <Empty />}
       {edit !== undefined && <ClassForm c={edit} onClose={() => setEdit(undefined)} />}
+      {del && (
+        <ConfirmDelete title={t('delete_class')} question={t('confirm_del_class').replace('{name}', tx(del.name))} details={parts(del.id)}
+          note={t('del_class_note')} confirmLabel={t('delete_class')} onClose={() => setDel(null)}
+          onConfirm={async () => { const ok = await dispatch({ type: 'CLASS_DEL', id: del.id }); if (ok) toast(t('removed')); return !!ok; }} />
+      )}
+      <p className="text-xs text-slate-500 mt-3">{t('classes_help')}</p>
     </Card>
   );
 }

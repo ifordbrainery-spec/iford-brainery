@@ -13,11 +13,41 @@ import { TODAY, uid } from '../../lib/utils.js';
 import { dayMark, dayStat, examRows, examsWith, feeOf } from '../../store/selectors.js';
 import { ProgressCardButton } from '../../components/ProgressCard.jsx';
 import { StudentForm } from '../../components/StudentForm.jsx';
+import { ConfirmDelete } from '../../components/ConfirmDelete.jsx';
+import { UsersService } from '../../services/usersService.js';
 import { addrText, maskAadhaar, waNumber } from '../../lib/students.js';
 
+// "Are you sure you want to delete …?" — removes the student with attendance, marks, fees, points… (admin only)
+export function DeleteStudent({ s, onClose, onDone }) {
+  const { state, dispatch, t, tx, toast } = useApp();
+  const id = s.id;
+  const details = [
+    [t('del_att'), Object.values(state.attendance).filter((r) => id in r).length],
+    [t('del_marks'), Object.values(state.marks).reduce((n, m) => n + Object.keys(m[id] || {}).length, 0)],
+    [t('del_pay'), state.payments.filter((p) => p.sid === id).length],
+    [t('del_points'), (state.points || []).filter((p) => p.sid === id).length],
+    [t('del_remarks'), state.remarks.filter((r) => r.sid === id).length],
+    [t('del_notifs'), (state.notifications || []).filter((x) => x.sid === id).length],
+  ];
+  const del = async () => {
+    const ok = await dispatch({ type: 'STUDENT_DEL', id, photo: s.photo });
+    if (!ok) return false;
+    if (UsersService.mode === 'local') UsersService.unlinkStudent(id);
+    toast(t('student_deleted').replace('{name}', tx(s.name)));
+    onDone?.();
+    return true;
+  };
+  return (
+    <ConfirmDelete title={t('delete_student')} question={t('confirm_del_student').replace('{name}', `${tx(s.name)} (${t('cls' + s.cls)}, ${t('roll')} ${s.roll})`)}
+      details={details} note={t('del_student_note')} confirmLabel={t('delete_student')} onConfirm={del} onClose={onClose} />
+  );
+}
+
 export function Students() {
-  const { state, D, t, tx, canEdit } = useApp();
+  const { state, D, t, tx, canEdit, canManage } = useApp();
   const [adding, setAdding] = useState(false);
+  const [editId, setEditId] = useState(null);
+  const [delId, setDelId] = useState(null);
   const [cls, setCls] = useState("all");
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(null);
@@ -37,7 +67,14 @@ export function Students() {
             const a = D.attPct(s.id);
             const fe = feeOf(s, D.paid);
             return (
-              <button key={s.id} onClick={() => setOpen(s.id)} className="text-left bg-white rounded-2xl border border-slate-200/80 p-4 flex gap-3 items-center hover:border-navy-300 hover:shadow-md transition">
+              <div key={s.id} className="relative bg-white rounded-2xl border border-slate-200/80 hover:border-navy-300 hover:shadow-md transition">
+              {(canEdit || canManage) && (
+                <div className="absolute top-2 right-2 flex gap-1 z-10">
+                  {canEdit && <button onClick={() => setEditId(s.id)} aria-label={`${t('edit_student')} — ${tx(s.name)}`} title={t('edit_student')} className="w-9 h-9 grid place-items-center rounded-lg text-slate-400 hover:text-navy-700 hover:bg-slate-100"><Icon n="edit" s={16} /></button>}
+                  {canManage && <button onClick={() => setDelId(s.id)} aria-label={`${t('delete_student')} — ${tx(s.name)}`} title={t('delete_student')} className="w-9 h-9 grid place-items-center rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"><Icon n="trash" s={16} /></button>}
+                </div>
+              )}
+              <button onClick={() => setOpen(s.id)} className={'w-full text-left p-4 flex gap-3 items-center rounded-2xl ' + (canManage ? 'pr-20' : canEdit ? 'pr-12' : '')}>
                 <Avatar name={s.name} photo={s.photo} size={48} />
                 <div className="min-w-0 flex-1">
                   <div className="font-bold text-navy-900 truncate">{tx(s.name)}</div>
@@ -50,18 +87,22 @@ export function Students() {
                   </div>
                 </div>
               </button>
+              </div>
             );
           })}
       </div>
       {!list.length && (<Empty />)}
       {open && (<StudentProfile sid={open} onClose={() => setOpen(null)} />)}
       {adding && <StudentForm onClose={() => setAdding(false)} onSaved={(id) => { setAdding(false); setOpen(id); }} />}
+      {editId && D.byId[editId] && <StudentForm student={D.byId[editId]} onClose={() => setEditId(null)} onSaved={() => setEditId(null)} />}
+      {delId && D.byId[delId] && <DeleteStudent s={D.byId[delId]} onClose={() => setDelId(null)} />}
     </div>
   );
 }
 
 export function StudentProfile({ sid, onClose }) {
-  const { state, D, dispatch, t, tx, lang, toast, canEdit, me } = useApp();
+  const { state, D, dispatch, t, tx, lang, toast, canEdit, canManage, me } = useApp();
+  const [deleting, setDeleting] = useState(false);
   const f = useFmt();
   const s = D.byId[sid];
   const [tab, setTab] = useState("info");
@@ -119,6 +160,7 @@ export function StudentProfile({ sid, onClose }) {
           </div>
         </div>
         {canEdit && <Btn kind="ghost" on={() => setEditing(true)}><Icon n="edit" s={16} />{t("edit_student")}</Btn>}
+        {canManage && <Btn kind="danger" on={() => setDeleting(true)}><Icon n="trash" s={16} />{t("delete_student")}</Btn>}
       </div>
       <div className="mt-5 mb-4">
         <Seg val={tab} on={setTab} opts={[["info", t("personal")], ["acad", t("history")], ["att", t("n_att")], ["fee", t("fee_status")], ["rem", t("remarks")], ["pts", t("n_ppoints")]]} />
@@ -254,6 +296,7 @@ export function StudentProfile({ sid, onClose }) {
         )}
       {rc && (<ReceiptModal no={rc} onClose={() => setRc(null)} />)}
       {editing && <StudentForm student={s} onClose={() => setEditing(false)} onSaved={() => setEditing(false)} />}
+      {deleting && <DeleteStudent s={s} onClose={() => setDeleting(false)} onDone={onClose} />}
     </Modal>
   );
 }

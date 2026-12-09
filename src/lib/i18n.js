@@ -406,6 +406,20 @@ export const T = {
   any_teacher: ["ഏതെങ്കിലും അധ്യാപകൻ (എല്ലാ ക്ലാസും)", "Any teacher (all classes)"], any_account: ["എല്ലാ കുട്ടികളും", "Any (all students)"],
   previewing_as: ["{role} ആയി കാണുന്നു", "Previewing as {role}"], return_admin: ["അഡ്മിനിലേക്ക് മടങ്ങാൻ ഇവിടെ അമർത്തുക", "Click here to return to Admin"],
   r_admin_only: ["അഡ്മിൻ", "Admin"],
+  // ---- deleting students & classes ----
+  delete_student: ["വിദ്യാർത്ഥിയെ ഒഴിവാക്കുക", "Delete student"],
+  confirm_del_student: ["{name} എന്ന വിദ്യാർത്ഥിയെ ഒഴിവാക്കണമെന്ന് ഉറപ്പാണോ?", "Are you sure you want to delete {name}?"],
+  del_student_note: ["രക്ഷിതാവിന്റെ/വിദ്യാർത്ഥിയുടെ ലോഗിൻ നിലനിൽക്കും — ഈ കുട്ടിയുമായുള്ള ബന്ധം മാത്രം നീക്കും. ഫെസ്റ്റ് ചെസ്റ്റ് നമ്പർ അതിഥിയായി തുടരും.", "Parent/student logins stay — only the link to this child is removed. A fest chest number stays as a guest entry."],
+  student_deleted: ["{name} ഒഴിവാക്കി", "{name} deleted"], also_removed: ["ഇതോടൊപ്പം ഒഴിവാകുന്നവ:", "This also removes:"],
+  cannot_undo: ["ഇത് പിന്നീട് തിരിച്ചെടുക്കാൻ കഴിയില്ല.", "This can’t be undone."], deleting: ["ഒഴിവാക്കുന്നു…", "Deleting…"],
+  del_att: ["ഹാജർ രേഖകൾ", "Attendance records"], del_marks: ["മാർക്കുകൾ", "Marks"], del_pay: ["ഫീസ് രസീതുകൾ", "Fee receipts"],
+  del_points: ["പോയിന്റുകൾ", "Points"], del_remarks: ["അധ്യാപക കുറിപ്പുകൾ", "Teacher remarks"], del_notifs: ["അറിയിപ്പുകൾ", "Notifications"],
+  delete_class: ["ക്ലാസ് ഒഴിവാക്കുക", "Delete class"], confirm_del_class: ["{name} ഒഴിവാക്കണമെന്ന് ഉറപ്പാണോ?", "Are you sure you want to delete {name}?"],
+  del_apps: ["അഡ്മിഷൻ അപേക്ഷകൾ", "Admission applications"], del_posts: ["ഹോംവർക്ക് / നോട്ടീസുകൾ", "Homework & notices"],
+  del_tt: ["ടൈംടേബിൾ പിരീഡുകൾ", "Timetable periods"], del_exam_setup: ["പരീക്ഷകളിലെ വിഷയ ക്രമീകരണം", "Exam subject setups"],
+  del_class_note: ["അധ്യാപകർക്ക് ഈ ക്ലാസ് നൽകിയിട്ടുണ്ടെങ്കിൽ അതും നീക്കും.", "It is also removed from any teacher it was assigned to."],
+  class_has_students_n: ["ഈ ക്ലാസിൽ {n} കുട്ടികളുണ്ട് — ആദ്യം അവരെ മറ്റൊരു ക്ലാസിലേക്ക് മാറ്റുകയോ (ക്ലാസ് കയറ്റം) ഒഴിവാക്കുകയോ ചെയ്യുക.", "This class has {n} students — move them (Class promotion) or delete them first."],
+  classes_help: ["കുട്ടികളില്ലാത്ത ക്ലാസ് മാത്രമേ ഒഴിവാക്കാൻ കഴിയൂ. പുതിയ ക്ലാസ് ചേർക്കാൻ 'ക്ലാസ് ചേർക്കുക'.", "Only a class with no students can be deleted. Use “Add class” for a new one."],
 };
 
 // Translator. Also resolves the admin-managed names: "cls<id>" → class name, "sub_<id>" → subject

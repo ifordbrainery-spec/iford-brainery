@@ -132,9 +132,21 @@ export function reducer(s, a) {
       n = { ...s, classes: ex ? s.classes.map((c) => (c.id === a.c.id ? a.c : c)) : [...s.classes, a.c] };
       break;
     }
-    case 'CLASS_DEL':
-      n = { ...s, classes: s.classes.filter((c) => c.id !== a.id) };
+    case 'CLASS_DEL': { // only for a class with no students (Settings blocks the rest; so does the database)
+      const cp = { ...(s.settings.class_periods || {}) };
+      delete cp[a.id];
+      n = {
+        ...s,
+        classes: s.classes.filter((c) => c.id !== a.id),
+        applicants: s.applicants.filter((x) => x.cls !== a.id),
+        posts: s.posts.filter((x) => x.cls !== a.id),
+        attendance: Object.fromEntries(Object.entries(s.attendance).filter(([k]) => k.split('|')[1] !== a.id)),
+        timetable: (s.timetable || []).filter((r) => r.cls !== a.id),
+        exams: (s.exams || []).map((e) => { if (!e.subjects?.[a.id]) return e; const sub = { ...e.subjects }; delete sub[a.id]; return { ...e, subjects: sub }; }),
+        settings: { ...s.settings, class_periods: cp },
+      };
       break;
+    }
     case 'SETTING_SAVE':
       n = { ...s, settings: { ...s.settings, [a.key]: a.value } };
       break;
@@ -183,6 +195,32 @@ export function reducer(s, a) {
         ...s,
         students: exists ? s.students.map((x) => (x.id === st.id ? st : x)) : [...s.students, st],
         private: a.priv ? { ...(s.private || {}), [st.id]: a.priv } : s.private,
+      };
+      break;
+    }
+    case 'STUDENT_DEL': { // a student and everything that belongs to them (the database does the same in delete_student)
+      const id = a.id;
+      const priv = { ...(s.private || {}) };
+      delete priv[id];
+      const att = {};
+      Object.entries(s.attendance).forEach(([k, rec]) => {
+        if (!(id in rec)) { att[k] = rec; return; }
+        const r = { ...rec }; delete r[id];
+        if (Object.keys(r).length) att[k] = r;
+      });
+      n = {
+        ...s,
+        students: s.students.filter((x) => x.id !== id),
+        attendance: att,
+        marks: Object.fromEntries(Object.entries(s.marks).map(([ex, m]) => { const c = { ...m }; delete c[id]; return [ex, c]; })),
+        payments: s.payments.filter((p) => p.sid !== id),
+        remarks: s.remarks.filter((r) => r.sid !== id),
+        points: (s.points || []).filter((p) => p.sid !== id),
+        notifications: (s.notifications || []).filter((x) => x.sid !== id),
+        done: Object.fromEntries(Object.entries(s.done || {}).filter(([k]) => !k.startsWith(id + '|'))),
+        private: priv,
+        applicants: s.applicants.map((x) => (x.enrolled === id ? { ...x, enrolled: null } : x)),
+        fest: s.fest ? { ...s.fest, parts: s.fest.parts.map((p) => (p.sid === id ? { ...p, sid: null } : p)) } : s.fest,
       };
       break;
     }

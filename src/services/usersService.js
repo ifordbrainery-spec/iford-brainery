@@ -47,6 +47,8 @@ const LocalUsers = {
   },
   async update(id, patch) { writeDemo(readDemo().map((x) => (x.id === id ? { ...x, ...patch } : x))); },
   async setPassword() {},
+  // sample-data version: forget a deleted student in parent/student logins (the database does this itself)
+  unlinkStudent(sid) { writeDemo(readDemo().map((x) => ({ ...x, student_ids: (x.student_ids || []).filter((i) => i !== sid) }))); },
   async setEmail(id, email) {
     const all = readDemo();
     if (all.some((x) => x.id !== id && x.email.toLowerCase() === email.trim().toLowerCase())) throw new Error('A user with this email already exists');

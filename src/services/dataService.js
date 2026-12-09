@@ -284,8 +284,14 @@ async function writeAction(a) {
     }
     case 'CLASS_SAVE':
       return check(await db.from('classes').upsert({ id: a.c.id, name: a.c.name, sort: a.c.sort ?? null }));
-    case 'CLASS_DEL':
-      return check(await db.from('classes').delete().eq('id', a.id));
+    case 'CLASS_DEL': // removes its applications, notices, timetable & exam setup too (supabase/upgrade_010…sql)
+      return check(await db.rpc('delete_class', { p_id: a.id }));
+    case 'STUDENT_DEL': { // attendance, marks, fees, points… removed; logins & fest entries unlinked — in one transaction
+      check(await db.rpc('delete_student', { p_id: a.id }));
+      const path = String(a.photo || '').split('/storage/v1/object/public/photos/')[1];
+      if (path) { try { await supabase.storage.from('photos').remove([decodeURIComponent(path)]); } catch (e) { /* best effort */ } }
+      return undefined;
+    }
     case 'SETTING_SAVE':
       return check(await db.from('app_settings').upsert({ key: a.key, value: a.value }));
     case 'PCAT_SAVE':

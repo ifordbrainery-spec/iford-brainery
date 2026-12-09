@@ -84,7 +84,7 @@ export const Seg = ({ opts, val, on }) => (
 );
 
 export const Btn = ({ children, on, kind = "primary", c = "", type = "button", disabled }) => (
-  <button type={type} disabled={disabled} onClick={on} className={"inline-flex items-center justify-center gap-2 rounded-xl px-4 min-h-[44px] text-sm font-semibold transition disabled:opacity-40 " + { primary: "bg-navy-700 text-white hover:bg-navy-800", ghost: "bg-white text-navy-800 ring-1 ring-slate-200 hover:bg-slate-50", wa: "bg-[#128c4a] text-white hover:bg-[#0e7a40]", danger: "bg-white text-rose-700 ring-1 ring-rose-200 hover:bg-rose-50" }[kind] + " " + c}>
+  <button type={type} disabled={disabled} onClick={on} className={"inline-flex items-center justify-center gap-2 rounded-xl px-4 min-h-[44px] text-sm font-semibold transition disabled:opacity-40 " + { primary: "bg-navy-700 text-white hover:bg-navy-800", ghost: "bg-white text-navy-800 ring-1 ring-slate-200 hover:bg-slate-50", wa: "bg-[#128c4a] text-white hover:bg-[#0e7a40]", danger: "bg-white text-rose-700 ring-1 ring-rose-200 hover:bg-rose-50", delete: "bg-rose-600 text-white hover:bg-rose-700" }[kind] + " " + c}>
     {children}
   </button>
 );
