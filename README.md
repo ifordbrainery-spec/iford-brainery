@@ -202,6 +202,28 @@ New tables: `exams`, `exam_subjects`, `timetable`. New columns: `posts.link` and
 New settings: `academic_year`, `attendance_mode`, `periods`. Attendance now allows period 0 (the whole
 day) and status `E` (leave), and `marks.exam_id` now references `exams`.
 
+### Upgrade 011 — Kitab Exam & School Exam (two exam streams)
+
+**Exam categories** (Marks & exams → Manage exams):
+- **Kitab Exam (കിതാബ് എക്സാം):** First Semester Examination, Second Semester Examination, Monthly Examination (optional/periodic, can repeat).
+- **School Exam (സ്കൂൾ എക്സാം):**
+  - Main Exams (പ്രധാന പരീക്ഷകൾ): Onam, Christmas and Annual Examination. Each one can be created only once per academic year.
+  - Other Exams (മറ്റ് പരീക്ഷകൾ): Unit Examination (Unit Test 1, Unit Test 2 …, can repeat).
+- To add an exam, choose the category first, then the exam type. The name fills in by itself and can be edited. A "Custom" type covers anything else.
+- Once marks have been entered, an exam's category can no longer be changed.
+
+**Subjects** (Settings → Subjects) belong to a stream: Kitab, School or Both. An exam only lists subjects of its own stream. Default Kitab subjects (Fiqh, Aqeedah, Akhlaq, Tajweed, Thareekh) are added and can be renamed or deleted.
+
+**Separate results:** Kitab and School results never mix. Each has its own total, percentage, grade and class rank in:
+- Marks & exams;
+- the student profile (Academic tab);
+- the Parent and Student portals (Results, Dashboard, Analysis);
+- the printable Progress Card, which can print Kitab + School, Kitab only or School only.
+
+The Points & ranking page counts activity points, not exam marks, so it is unchanged.
+
+**Existing database?** Run `supabase/upgrade_011_exam_streams.sql` once. It is safe to run twice. Existing exams become School exams, and Onam/Christmas/Annual/Unit types are set from their old ids (t1, t2, an, ut…). All marks are kept. A fresh `schema.sql` already includes it as section 14.
+
 ### Upgrade 010 — Edit & delete students, delete classes
 
 **Student directory:** every card has ✏️ **Edit** (admin & teachers) and 🗑 **Delete** (admins only); both are also inside the student's profile.
@@ -386,6 +408,7 @@ supabase/upgrade_006_sparenza_fest.sql    SPARENZA fest module (after upgrade 00
 supabase/upgrade_007_class_periods.sql    class-wise period timings, 12 periods (after upgrade 005)
 supabase/upgrade_009_roles_teachers.sql   4 roles (committee removed), teachers' classes & subjects (+ redeploy admin-users)
 supabase/upgrade_010_delete_students_classes.sql   delete a student / an unused class safely
+supabase/upgrade_011_exam_streams.sql              Kitab Exam / School Exam categories and types
 supabase/functions/admin-users/   Edge Function: create login, reset password, remove login
 scripts/seed.mjs          loads the sample data into Supabase
 ```

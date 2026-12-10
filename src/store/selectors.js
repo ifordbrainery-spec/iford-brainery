@@ -1,6 +1,6 @@
 // Derived values: grades, ranks, fee status, class averages, attendance per day.
 import { CURM, FEE_MONTHS } from '../data/constants.js';
-import { admissionYear, examMax, examSetup, exams, feeCats, findExam, periodCount, subjects } from '../lib/school.js';
+import { admissionYear, examCat, examMax, examSetup, exams, feeCats, findExam, periodCount, subjects } from '../lib/school.js';
 
 export const gradeOf = (p) => p >= 90 ? "A+" : p >= 80 ? "A" : p >= 70 ? "B+" : p >= 60 ? "B" : p >= 50 ? "C+" : p >= 40 ? "C" : p >= 30 ? "D+" : p >= 20 ? "D" : "E";
 
@@ -38,7 +38,7 @@ export function examSubjects(state, exId, cls) {
   const m = state.marks[exId] || {};
   const used = new Set();
   state.students.forEach((st) => { if (st.cls === cls && m[st.id]) Object.keys(m[st.id]).forEach((k) => used.add(k)); });
-  const order = subjects();
+  const order = subjects(examCat(findExam(exId)));
   return used.size ? [...used].sort((a, b) => (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99)) : order;
 }
 
@@ -75,8 +75,8 @@ export function subjAvg(state, exId, cls, sub) {
   return v.length ? v.reduce((a, b) => a + +b, 0) / v.length / max * 100 : null;
 }
 
-// Exams of the current academic year in which this student has all marks
-export const examsWith = (state, sid) => exams().filter((e) => {
+// Exams of the current academic year in which this student has all marks (cat = one stream only)
+export const examsWith = (state, sid, cat) => exams(cat).filter((e) => {
   const o = state.marks[e.id]?.[sid];
   const cls = state.students.find((x) => x.id === sid)?.cls;
   const subs = examSubjects(state, e.id, cls);
@@ -109,8 +109,8 @@ export function attPct(statuses) {
   return { ...c, pct: n ? Math.round((c.P + c.L) / n * 100) : null };
 }
 
-export function lastExamOf(state, sid, cls) {
-  const ex = examsWith(state, sid);
+export function lastExamOf(state, sid, cls, cat) {
+  const ex = examsWith(state, sid, cat);
   const e = ex[ex.length - 1];
   if (!e) return null;
   const r = examRows(state, e.id, cls).find((x) => x.s.id === sid);

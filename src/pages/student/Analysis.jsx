@@ -1,16 +1,20 @@
-import { examMax } from '../../lib/school.js';
+import { EXAM_CATS, examCat, examMax } from '../../lib/school.js';
+import { useState } from 'react';
 import { examSubjects } from '../../store/selectors.js';
 import { Icon } from '../../components/Icon.jsx';
 import { LineChart, PairBars } from '../../components/charts.jsx';
-import { Card, Empty, H } from '../../components/ui.jsx';
+import { Card, Empty, H, Seg } from '../../components/ui.jsx';
 import { useApp } from '../../context.js';
 import { examsWith, subjAvg } from '../../store/selectors.js';
 
 export function Analysis({ sid }) {
   const { state, D, t, tx } = useApp();
   const s = D.byId[sid];
-  const exs = examsWith(state, sid);
-  if (!exs.length) return (<Card c="p-6"><Empty /></Card>);
+  // analysis per stream: Kitab subjects and School subjects are never averaged together
+  const [cat, setCat] = useState(() => examCat(examsWith(state, sid).slice(-1)[0]));
+  const exs = examsWith(state, sid, cat);
+  const catSeg = <Seg val={cat} on={setCat} opts={EXAM_CATS.map((c) => [c, t('cat_' + c)])} />;
+  if (!exs.length) return (<div className="space-y-4">{catSeg}<Card c="p-6 text-center"><Empty /><p className="text-sm text-slate-500">{t('no_results_cat').replace('{x}', t('cat_' + cat))}</p></Card></div>);
   const subs = [...new Set(exs.flatMap((e) => examSubjects(state, e.id, s.cls)))];
   const rows = subs.map((k) => {
     const withK = exs.filter((e) => state.marks[e.id][sid][k] != null);
@@ -38,6 +42,7 @@ export function Analysis({ sid }) {
   );
   return (
     <div className="space-y-4">
+      {catSeg}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <Box title={t("strong")} list={top} good />
         <Box title={t("focus")} list={low} />
@@ -48,7 +53,7 @@ export function Analysis({ sid }) {
           <PairBars aName={t("you")} bName={t("class_avg")} rows={rows} />
         </Card>
         <Card c="p-5">
-          <H>{t("trend")}</H>
+          <H>{t("trend")} · {t('cat_' + cat)}</H>
           <LineChart labels={exs.map((x) => tx(x.name).replace(/Unit Test /, "UT ").replace(/ Exam$/, ""))} series={subs.map((k, i) => ({ name: t("sub_" + k), color: ["#36429c", "#0f766e", "#b45309", "#be123c", "#6d28d9", "#0369a1", "#a16207", "#15803d"][i % 8], values: exs.map((e) => (state.marks[e.id][sid][k] != null ? state.marks[e.id][sid][k] / examMax(e, s.cls, k) * 100 : null)) }))} />
         </Card>
       </div>

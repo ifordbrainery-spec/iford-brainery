@@ -1,6 +1,6 @@
 // Turns a notification {kind, data} into text in the active language.
 // The database stores only kind + data, so every parent sees it in their own language.
-import { findExam, findFeeCat, findPointCat } from './school.js';
+import { examCat, findExam, findFeeCat, findPointCat } from './school.js';
 import { money } from './utils.js';
 
 export function notifText(n, { t, tx, f, name }) {
@@ -20,7 +20,7 @@ export function notifText(n, { t, tx, f, name }) {
     case 'marks': {
       const e = findExam(d.exam);
       const score = d.count ? ` · ${t('total')} ${d.total}` : '';
-      return { tone: 'blue', icon: 'chart', title: `${t('nt_marks')} — ${name}`, body: (e ? tx(e.name) : d.exam) + score };
+      return { tone: 'blue', icon: 'chart', title: `${t('nt_marks')} — ${name}`, body: (e ? `${t('cat_' + examCat(e))} · ${tx(e.name)}` : d.exam) + score };
     }
     case 'attendance': {
       const parts = [];

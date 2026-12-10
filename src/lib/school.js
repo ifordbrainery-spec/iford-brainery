@@ -11,7 +11,7 @@ let cfg = {
   feeCats: [],          // [{ id: 'tuition', name: {en, ml}, kind: 'monthly' | 'once', amounts: { '7': 1500 } }]
   admissionYear: 2027,
   pointCats: [],        // [{ id, title: {en, ml}, group, points }]
-  exams: [],            // [{ id, name, date, end, year, max, subjects: { [cls]: [{ sub, max }] } }]
+  exams: [],            // [{ id, cat: 'kitab'|'school', type, name, date, end, year, max, subjects: { [cls]: [{ sub, max }] } }]
   timetable: [],        // [{ cls, wd: 1-6, p: 1-12, sub, teacher }]
   periods: [],          // default schedule for all classes: [{ start: '09:30', end: '10:15' }]
   classPeriods: {},     // own schedule per class (optional): { '7': [{ start, end }, …] }
@@ -36,10 +36,22 @@ export function setSchool(state) {
 }
 
 // ── exams ──
+// Two separate streams. Results (totals, %, grades, ranks) are never mixed between them.
+//   kitab:  First Semester, Second Semester, Monthly (periodic, any number)
+//   school: main — Onam, Christmas, Annual · other — Unit (periodic, any number: Unit Test 1, 2…)
+export const EXAM_CATS = ['kitab', 'school'];
+export const EXAM_TYPES = {
+  kitab: [{ id: 'sem1' }, { id: 'sem2' }, { id: 'monthly', periodic: true }],
+  school: [{ id: 'onam', group: 'main' }, { id: 'christmas', group: 'main' }, { id: 'annual', group: 'main' }, { id: 'unit', group: 'other', periodic: true }],
+};
+export const examCat = (e) => (e?.cat === 'kitab' ? 'kitab' : 'school'); // older exams count as school exams
+export const examTypeInfo = (e) => EXAM_TYPES[examCat(e)].find((x) => x.id === e?.type) || null;
+export const examGroup = (e) => (examCat(e) === 'school' ? (examTypeInfo(e)?.group || 'other') : 'kitab');
 export const academicYear = () => cfg.academicYear;
 export const allExams = () => cfg.exams;
 const byDate = (a, b) => String(a.date || '').localeCompare(String(b.date || '')) || (a.sort ?? 0) - (b.sort ?? 0);
-export const exams = () => cfg.exams.filter((e) => !e.year || e.year === cfg.academicYear).sort(byDate); // current academic year
+// current academic year; with cat → only that stream ('kitab' | 'school')
+export const exams = (cat) => cfg.exams.filter((e) => (!e.year || e.year === cfg.academicYear) && (!cat || examCat(e) === cat)).sort(byDate);
 export const findExam = (id) => cfg.exams.find((e) => e.id === id);
 // subjects set up for this exam & class (empty → use the general subject list)
 export const examSetup = (exam, cls) => (exam?.subjects?.[cls] || []).filter((x) => x.sub);
@@ -68,7 +80,10 @@ export const classOpts = (t) => cfg.classes.map((c) => [c.id, t('cls' + c.id)]);
 export const findClass = (id) => cfg.classes.find((c) => c.id === id);
 // Archived subjects / fee categories (active: false) are hidden from new entries but keep their names for old records.
 export const subjectList = () => cfg.subjects.filter((s) => s.active !== false);
-export const subjects = () => subjectList().map((s) => s.id);
+// subjects of a stream: a subject belongs to 'school' (default), 'kitab', or 'both'
+export const subjectStream = (s) => (s?.stream === 'kitab' || s?.stream === 'both' ? s.stream : 'school');
+export const subjectListFor = (cat) => subjectList().filter((s) => { const st = subjectStream(s); return st === 'both' || st === (cat || 'school'); });
+export const subjects = (cat) => (cat ? subjectListFor(cat) : subjectList()).map((s) => s.id);
 export const findSubject = (id) => cfg.subjects.find((s) => s.id === id);
 export const feeCats = () => cfg.feeCats.filter((c) => c.active !== false);
 export const findFeeCat = (id) => cfg.feeCats.find((c) => c.id === id);

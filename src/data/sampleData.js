@@ -109,12 +109,22 @@ export function makeSeed() {
   }));
   const marks = {};
   // exams with subjects & max marks set up for classes 7 and 9 (class 6 has none yet)
-  const exams = DEFAULT_EXAMS.map((e, i) => ({ ...e, sort: i, subjects: Object.fromEntries(["7", "9"].map((c) => [c, SUBJ.map((sub) => ({ sub, max: e.max }))])) }));
+  // school exams (same order & random sequence as before), then kitab exams with their own subjects
+  const KSUBJ = ["fiq", "aqd", "akh", "taj", "tha"];
+  const subsOf = (e) => (e.cat === "kitab" ? KSUBJ : SUBJ);
+  const byD = (a, b) => a.date.localeCompare(b.date);
+  const ordered = [...DEFAULT_EXAMS.filter((e) => e.cat !== "kitab").sort(byD), ...DEFAULT_EXAMS.filter((e) => e.cat === "kitab").sort(byD)];
+  const exams = ordered.map((e, i) => ({ ...e, sort: i, subjects: Object.fromEntries(["7", "9"].map((c) => [c, subsOf(e).map((sub) => ({ sub, max: e.max }))])) }));
+  const rk = rng(77);
+  const kb = {};
+  students.forEach((s) => { kb[s.id] = {}; KSUBJ.forEach((k) => (kb[s.id][k] = (rk() - 0.5) * 0.26)); });
   exams.filter((e) => e.date <= TODAY).forEach((e) => {
     marks[e.id] = {};
+    const kit = e.cat === "kitab";
     students.forEach((s) => {
       const o = {};
-      SUBJ.forEach((k) => o[k] = Math.round(e.max * clamp(abil[s.id] + bias[s.id][k] + (r() - 0.5) * 0.14, 0.22, 1)));
+      if (kit) KSUBJ.forEach((k) => o[k] = Math.round(e.max * clamp(abil[s.id] + 0.04 + kb[s.id][k] + (rk() - 0.5) * 0.14, 0.22, 1)));
+      else SUBJ.forEach((k) => o[k] = Math.round(e.max * clamp(abil[s.id] + bias[s.id][k] + (r() - 0.5) * 0.14, 0.22, 1)));
       marks[e.id][s.id] = o;
     });
   });
@@ -196,7 +206,7 @@ export function makeSeed() {
   } });
   settings.fest_live = true; settings.fest_edition = 'fe_2026'; // demo: the fest is on
   const fest = makeFest(students, TODAY);
-  let seed = { v: 9, fest, classes, settings, pointCats, exams, timetable, seed: TODAY, students, attendance, marks, payments, seq, remarks, posts, applicants, done: {}, points, notifications: [], notifRead: {}, private: priv };
+  let seed = { v: 10, fest, classes, settings, pointCats, exams, timetable, seed: TODAY, students, attendance, marks, payments, seq, remarks, posts, applicants, done: {}, points, notifications: [], notifRead: {}, private: priv };
   // recent events → parent notifications (as the database triggers would have created them)
   const at = (d) => d + 'T10:00:00';
   const since = addDays(TODAY, -12);

@@ -76,7 +76,7 @@ export const Modal = ({ open, ...p }) => (open ? <ModalBox {...p} /> : null);
 export const Seg = ({ opts, val, on }) => (
   <div className="inline-flex rounded-xl bg-slate-100 p-1 gap-1 max-w-full overflow-x-auto noscroll">
     {opts.map((o) => (
-        <button key={o[0]} onClick={() => on(o[0])} className={"px-3 min-h-[36px] rounded-lg text-sm font-semibold transition whitespace-nowrap " + (val === o[0] ? "bg-white text-navy-800 shadow-sm" : "text-slate-500 hover:text-slate-800")}>
+        <button type="button" key={o[0]} aria-pressed={val === o[0]} onClick={() => on(o[0])} className={"px-3 min-h-[36px] rounded-lg text-sm font-semibold transition whitespace-nowrap " + (val === o[0] ? "bg-white text-navy-800 shadow-sm" : "text-slate-500 hover:text-slate-800")}>
           {o[1]}
         </button>
       ))}

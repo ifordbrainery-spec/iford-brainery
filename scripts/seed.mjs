@@ -54,7 +54,7 @@ for (const [t, rows] of [
 }
 // exams with their subjects & max marks per class (upgrade 005)
 {
-  const { error } = await db.from('exams').upsert(s.exams.map((e, i) => ({ id: e.id, name: e.name, start_date: e.date || null, end_date: e.end || null, academic_year: e.year || null, default_max: e.max || 100, sort: e.sort ?? i + 1 })));
+  const { error } = await db.from('exams').upsert(s.exams.map((e, i) => ({ id: e.id, exam_category: e.cat === 'kitab' ? 'kitab' : 'school', exam_type: e.type || 'other', name: e.name, start_date: e.date || null, end_date: e.end || null, academic_year: e.year || null, default_max: e.max || 100, sort: e.sort ?? i + 1 })));
   if (error) throw new Error(`exams: ${error.message}`);
   const { error: dErr } = await db.from('exam_subjects').delete().in('exam_id', s.exams.map((e) => e.id));
   if (dErr) throw new Error(`exam_subjects: ${dErr.message}`);

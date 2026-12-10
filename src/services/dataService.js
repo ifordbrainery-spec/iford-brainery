@@ -13,7 +13,7 @@
 import { supabase } from './supabaseClient.js';
 import { makeSeed } from '../data/sampleData.js';
 
-const KEY = 'mhib-proto-v9';
+const KEY = 'mhib-proto-v10';
 
 const LocalService = {
   mode: 'local',
@@ -22,7 +22,7 @@ const LocalService = {
       const raw = localStorage.getItem(KEY);
       if (raw) {
         const o = JSON.parse(raw);
-        if (o && o.v === 9) return o;
+        if (o && o.v === 10) return o;
       }
     } catch (e) { /* storage unavailable */ }
     return makeSeed();
@@ -67,7 +67,7 @@ const postRow = (p) => ({
   id: p.id, type: p.type, class: p.cls, subject: p.sub || null, title: p.title, body: p.body,
   date: p.date, due: p.due || null, link: p.link || null, pinned: !!p.pinned,
 });
-const examRow = (e) => ({ id: e.id, name: e.name, start_date: e.date || null, end_date: e.end || null, academic_year: e.year || null, default_max: e.max || 100, sort: e.sort ?? null });
+const examRow = (e) => ({ id: e.id, exam_category: e.cat === 'kitab' ? 'kitab' : 'school', exam_type: e.type || 'other', name: e.name, start_date: e.date || null, end_date: e.end || null, academic_year: e.year || null, default_max: e.max || 100, sort: e.sort ?? null });
 const applicantRow = (a) => ({
   id: a.id, name: a.name, class: a.cls, prev_school: a.prev, dob: a.dob || null, parent: a.parent,
   phone: a.phone, address: a.address, status: a.status, applied_on: a.date, year: a.year || null,
@@ -162,7 +162,7 @@ const SupabaseService = {
         const subjects = {};
         examSubs.filter((x) => x.exam_id === r.id).forEach((x) => { (subjects[x.class] ||= []).push({ sub: x.subject, max: x.max_marks, sort: x.sort ?? 0 }); });
         Object.values(subjects).forEach((l) => l.sort((a, b) => a.sort - b.sort));
-        return { id: r.id, name: r.name, date: r.start_date, end: r.end_date, year: r.academic_year, max: r.default_max, sort: r.sort, subjects };
+        return { id: r.id, cat: r.exam_category === 'kitab' ? 'kitab' : 'school', type: r.exam_type || null, name: r.name, date: r.start_date, end: r.end_date, year: r.academic_year, max: r.default_max, sort: r.sort, subjects };
       }),
       timetable: ttRows.map((r) => ({ cls: r.class, wd: r.weekday, p: r.period, sub: r.subject, teacher: r.teacher })),
       fest,

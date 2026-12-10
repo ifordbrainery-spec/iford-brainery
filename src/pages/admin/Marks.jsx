@@ -1,4 +1,5 @@
-// Marks entry (admin & teachers): pick class + exam, type marks; total, %, grade and rank update live.
+// Marks entry (admin & teachers): pick Kitab or School exam, then class + exam, type marks;
+// total, %, grade and rank update live (each exam on its own — the two streams are never mixed).
 // "Manage exams" creates exams and sets the subjects and max marks for each class.
 import { useState } from 'react';
 import { ExamManager } from '../../components/ExamManager.jsx';
@@ -6,7 +7,7 @@ import { Icon } from '../../components/Icon.jsx';
 import { ProgressCardButton } from '../../components/ProgressCard.jsx';
 import { Badge, Card, Empty, Seg } from '../../components/ui.jsx';
 import { useApp, useFmt } from '../../context.js';
-import { classOpts, examMax, examSetup, exams, findExam, firstClass, subjects } from '../../lib/school.js';
+import { EXAM_CATS, classOpts, examCat, examGroup, examMax, examSetup, exams, findExam, firstClass, subjects } from '../../lib/school.js';
 import { TODAY, clamp } from '../../lib/utils.js';
 import { examRows, examSubjects, subjAvg } from '../../store/selectors.js';
 
@@ -14,7 +15,9 @@ export function Marks() {
   const { state, dispatch, t, tx, canEdit, scope } = useApp();
   const mine = (sub) => !scope?.subjects || scope.subjects.includes(sub); // a teacher's own subjects (empty = all)
   const f = useFmt();
-  const list = exams();
+  const latest = [...exams()].reverse().find((x) => x.date && x.date <= TODAY);
+  const [cat, setCat] = useState(() => examCat(latest)); // stream of the latest exam that has started
+  const list = exams(cat);
   const [cls, setCls] = useState(() => firstClass(state.students));
   // default: the latest exam that has started
   // (falls back to that default when the picked exam is deleted or belongs to another academic year)
@@ -22,33 +25,47 @@ export function Marks() {
   const ex = list.some((x) => x.id === pick) ? pick : ([...list].reverse().find((x) => x.date && x.date <= TODAY) || list[0])?.id || null;
   const [manage, setManage] = useState(false);
   const e = findExam(ex);
+  const catSeg = (
+    <Card c="p-3 flex flex-wrap items-center gap-3">
+      <span className="text-xs font-bold text-slate-500">{t('exam_category')}</span>
+      <Seg val={cat} on={setCat} opts={EXAM_CATS.map((c) => [c, t('cat_' + c)])} />
+    </Card>
+  );
   if (!e) {
     return (
-      <Card c="p-6 text-center space-y-3">
-        <Empty />
-        {canEdit && <button onClick={() => setManage(true)} className="font-semibold text-navy-600">{t('manage_exams')}</button>}
-        {manage && <ExamManager onClose={() => setManage(false)} />}
-      </Card>
+      <div className="space-y-4">
+        {catSeg}
+        <Card c="p-6 text-center space-y-3">
+          <Empty />
+          <p className="text-sm text-slate-500">{t('no_exams_cat').replace('{x}', t('cat_' + cat))}</p>
+          {canEdit && <button onClick={() => setManage(true)} className="font-semibold text-navy-600">{t('manage_exams')}</button>}
+          {manage && <ExamManager cat={cat} onClose={() => setManage(false)} />}
+        </Card>
+      </div>
     );
   }
   const setup = examSetup(e, cls);
   const rows = examRows(state, ex, cls);
   // subjects set up for this class; if none, subjects already used + today's subject list
-  const subs = setup.length ? setup.map((x) => x.sub) : [...new Set([...examSubjects(state, ex, cls), ...subjects()])];
+  const subs = setup.length ? setup.map((x) => x.sub) : [...new Set([...examSubjects(state, ex, cls), ...subjects(cat)])];
   const avg = subs.map((k) => subjAvg(state, ex, cls, k));
   const studentIds = rows.map((r) => r.s.id);
 
   return (
     <div className="space-y-4">
+      {catSeg}
       <Card c="p-4 flex flex-col lg:flex-row gap-3 lg:items-end">
         <div>
           <div className="text-xs font-semibold text-slate-500 mb-1.5">{t('cls')}</div>
           <Seg val={cls} on={setCls} opts={classOpts(t)} />
         </div>
         <div className="flex-1 lg:max-w-sm">
-          <div className="text-xs font-semibold text-slate-500 mb-1.5">{t('exam')}</div>
-          <select className="fld" value={ex} onChange={(ev) => setEx(ev.target.value)}>
-            {list.map((x) => <option key={x.id} value={x.id}>{tx(x.name)}{x.date ? ' · ' + f.d(x.date, { day: 'numeric', month: 'short' }) : ''}</option>)}
+          <div className="text-xs font-semibold text-slate-500 mb-1.5">{t('exam')} · {t('cat_' + cat)}</div>
+          <select className="fld" value={ex} onChange={(ev) => setEx(ev.target.value)} aria-label={t('exam')}>
+            {(cat === 'school' ? [['main', t('eg_main')], ['other', t('eg_other')]] : [['kitab', null]]).map(([g, label]) => {
+              const opts = list.filter((x) => examGroup(x) === g).map((x) => <option key={x.id} value={x.id}>{tx(x.name)}{x.date ? ' · ' + f.d(x.date, { day: 'numeric', month: 'short' }) : ''}</option>);
+              return label ? (opts.length ? <optgroup key={g} label={label}>{opts}</optgroup> : null) : opts;
+            })}
           </select>
         </div>
         <div className="flex gap-2 flex-wrap">
@@ -113,7 +130,7 @@ export function Marks() {
         {!rows.length && <Empty />}
       </Card>
       <p className="text-xs text-slate-500">{t('grade')}: A+ ≥90 · A ≥80 · B+ ≥70 · B ≥60 · C+ ≥50 · C ≥40 · D+ ≥30</p>
-      {manage && <ExamManager onClose={() => setManage(false)} />}
+      {manage && <ExamManager cat={cat} onClose={() => setManage(false)} />}
     </div>
   );
 }

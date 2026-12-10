@@ -1,4 +1,4 @@
-import { exams } from '../../lib/school.js';
+import { examCat, exams } from '../../lib/school.js';
 import { FestBanner } from '../fest/FestBanner.jsx';
 import { PostList, postsFor } from '../../components/PostList.jsx';
 import { Remarks } from '../../components/Remarks.jsx';
@@ -22,7 +22,7 @@ export function ChildHeader({ sid }) {
 }
 
 export function UpExams() {
-  const { tx } = useApp();
+  const { t, tx } = useApp();
   const f = useFmt();
   const l = exams().filter((e) => (e.end || e.date) >= TODAY).slice(0, 3);
   return l.length ? (
@@ -36,7 +36,7 @@ export function UpExams() {
               </span>
             </span>
             <span className="min-w-0">
-              <span className="block font-semibold text-sm">{tx(e.name)}</span>
+              <span className="block font-semibold text-sm">{tx(e.name)} <span className={'ml-1 text-[11px] font-bold rounded px-1.5 py-0.5 ' + (examCat(e) === 'kitab' ? 'bg-violet-100 text-violet-800' : 'bg-navy-50 text-navy-700')}>{t('cat_' + examCat(e))}</span></span>
               <span className="block text-xs text-slate-500">{f.d(e.date)}{e.end ? " – " + f.d(e.end) : ""}</span>
             </span>
           </li>

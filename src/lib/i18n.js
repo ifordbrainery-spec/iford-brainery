@@ -420,6 +420,26 @@ export const T = {
   del_class_note: ["അധ്യാപകർക്ക് ഈ ക്ലാസ് നൽകിയിട്ടുണ്ടെങ്കിൽ അതും നീക്കും.", "It is also removed from any teacher it was assigned to."],
   class_has_students_n: ["ഈ ക്ലാസിൽ {n} കുട്ടികളുണ്ട് — ആദ്യം അവരെ മറ്റൊരു ക്ലാസിലേക്ക് മാറ്റുകയോ (ക്ലാസ് കയറ്റം) ഒഴിവാക്കുകയോ ചെയ്യുക.", "This class has {n} students — move them (Class promotion) or delete them first."],
   classes_help: ["കുട്ടികളില്ലാത്ത ക്ലാസ് മാത്രമേ ഒഴിവാക്കാൻ കഴിയൂ. പുതിയ ക്ലാസ് ചേർക്കാൻ 'ക്ലാസ് ചേർക്കുക'.", "Only a class with no students can be deleted. Use “Add class” for a new one."],
+  // ---- exam streams (labels exactly as given by the school) ----
+  cat_kitab: ["കിതാബ് എക്സാം", "Kitab Exam"], cat_school: ["സ്കൂൾ എക്സാം", "School Exam"],
+  et_sem1: ["ഫസ്റ്റ് സെമസ്റ്റർ എക്സാമിനേഷൻ", "First Semester Examination"],
+  et_sem2: ["സെക്കൻഡ് സെമസ്റ്റർ എക്സാമിനേഷൻ", "Second Semester Examination"],
+  et_monthly: ["മന്ത്ലി എക്സാമിനേഷൻ", "Monthly Examination"],
+  eg_main: ["പ്രധാന പരീക്ഷകൾ", "Main Exams"], eg_other: ["മറ്റ് പരീക്ഷകൾ", "Other Exams"],
+  et_onam: ["ഓണം എക്സാമിനേഷൻ", "Onam Examination"], et_christmas: ["ക്രിസ്മസ് എക്സാമിനേഷൻ", "Christmas Examination"],
+  et_annual: ["ആനുവൽ എക്സാമിനേഷൻ", "Annual Examination"], et_unit: ["യൂണിറ്റ് എക്സാമിനേഷൻ", "Unit Examination"],
+  et_other: ["മറ്റ് പരീക്ഷ", "Other exam"],
+  results_kitab: ["കിതാബ് എക്സാം ഫലം", "Kitab Examination Results"], results_school: ["സ്കൂൾ എക്സാം ഫലം", "School Examination Results"],
+  exam_category: ["പരീക്ഷാ വിഭാഗം", "Exam category"], exam_type: ["പരീക്ഷ", "Exam"],
+  exam_cat_locked: ["മാർക്ക് ചേർത്തതിനാൽ വിഭാഗം മാറ്റാൻ കഴിയില്ല.", "The category can’t change once marks are entered."],
+  exam_type_taken: ["{y} വർഷം {x} ഇതിനകം ഉണ്ട്.", "{x} already exists for {y}."],
+  stream_subjects_help: ["ഈ വിഭാഗത്തിലെ വിഷയങ്ങൾ മാത്രം കാണിക്കുന്നു (സെറ്റിംഗ്സ് → വിഷയങ്ങൾ).", "Only this category’s subjects are shown (Settings → Subjects)."],
+  no_stream_subjects: ["ഈ വിഭാഗത്തിന് വിഷയങ്ങളില്ല — സെറ്റിംഗ്സ് → വിഷയങ്ങളിൽ ചേർക്കുക.", "No subjects for this category yet — add them in Settings → Subjects."],
+  no_exams_cat: ["{x} — ഈ വർഷം പരീക്ഷകളൊന്നുമില്ല.", "No {x} exams this year yet."],
+  no_results_cat: ["{x} ഫലങ്ങൾ ഇതുവരെ ഇല്ല", "No {x} results yet"], next_exam: ["അടുത്ത പരീക്ഷ", "Next exam"],
+  pc_streams: ["ഏത് ഫലങ്ങൾ", "Which results"], pc_both: ["കിതാബ് + സ്കൂൾ (രണ്ടും)", "Kitab + School (both)"],
+  subject_stream: ["ഏത് പരീക്ഷയിലെ വിഷയം", "Subject is for"], stream_both: ["രണ്ടിലും", "Both"],
+  subject_stream_help: ["കിതാബ് എക്സാമിലും സ്കൂൾ എക്സാമിലും വിഷയങ്ങൾ വെവ്വേറെയാണ്.", "Kitab exams and School exams use their own subjects."],
 };
 
 // Translator. Also resolves the admin-managed names: "cls<id>" → class name, "sub_<id>" → subject

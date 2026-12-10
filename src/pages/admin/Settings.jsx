@@ -7,7 +7,7 @@ import { Icon } from '../../components/Icon.jsx';
 import { Badge, Btn, Card, Empty, Field, H, Modal, Seg } from '../../components/ui.jsx';
 import { useApp, useFmt } from '../../context.js';
 import { CURM, FEE_MONTHS } from '../../data/constants.js';
-import { MAX_PERIODS, classList, classOpts } from '../../lib/school.js';
+import { MAX_PERIODS, classList, classOpts, subjectStream } from '../../lib/school.js';
 import { DEFAULT_PERIODS } from '../../data/constants.js';
 import { LiveSwitch } from '../fest/FestSetup.jsx';
 import { ConfirmDelete } from '../../components/ConfirmDelete.jsx';
@@ -383,7 +383,7 @@ function Promote() {
 function SubjectForm({ sj, onClose }) {
   const { state, dispatch, t, toast } = useApp();
   const creating = !sj;
-  const [f, setF] = useState({ en: sj?.name?.en || '', ml: sj?.name?.ml || '' });
+  const [f, setF] = useState({ en: sj?.name?.en || '', ml: sj?.name?.ml || '', stream: subjectStream(sj) });
   const [errs, setErrs] = useState({});
   const set = (k, v) => { setF((o) => ({ ...o, [k]: v })); setErrs((e) => ({ ...e, [k]: undefined })); };
   const save = async (e) => {
@@ -394,14 +394,19 @@ function SubjectForm({ sj, onClose }) {
     if (creating) {
       let id = slug(f.en) || 'sub'; let i = 2;
       while (list.some((x) => x.id === id)) id = slug(f.en) + '_' + i++;
-      next = [...list, { id, name: { en: f.en.trim(), ml: f.ml.trim() || f.en.trim() } }];
-    } else next = list.map((x) => (x.id === sj.id ? { ...x, name: { en: f.en.trim(), ml: f.ml.trim() || f.en.trim() }, active: true } : x));
+      next = [...list, { id, stream: f.stream, name: { en: f.en.trim(), ml: f.ml.trim() || f.en.trim() } }];
+    } else next = list.map((x) => (x.id === sj.id ? { ...x, stream: f.stream, name: { en: f.en.trim(), ml: f.ml.trim() || f.en.trim() }, active: true } : x));
     if (await dispatch({ type: 'SETTING_SAVE', key: 'subjects', value: next })) { toast(t('saved')); onClose(); }
   };
   return (
     <Modal open onClose={onClose} title={creating ? t('add_subject') : t('edit_subject')}>
       <form onSubmit={save} className="space-y-3.5" noValidate>
         <div className="grid sm:grid-cols-2 gap-3"><NameFields f={f} set={set} errs={errs} t={t} /></div>
+        <div>
+          <div className="text-sm font-semibold text-slate-700 mb-1.5">{t('subject_stream')}</div>
+          <Seg val={f.stream} on={(v) => set('stream', v)} opts={[['kitab', t('cat_kitab')], ['school', t('cat_school')], ['both', t('stream_both')]]} />
+          <p className="text-xs text-slate-500 mt-1.5">{t('subject_stream_help')}</p>
+        </div>
         <div className="flex gap-2 justify-end"><Btn kind="ghost" on={onClose}>{t('cancel')}</Btn><Btn type="submit">{t('save')}</Btn></div>
       </form>
     </Modal>
@@ -426,7 +431,10 @@ function Subjects() {
       <ul className="divide-y divide-slate-100">
         {all.map((sj) => (
           <Row key={sj.id} title={tx(sj.name)} sub={sj.name?.ml && sj.name?.en ? `${sj.name.en} · ${sj.name.ml}` : null} armed={armed === sj.id}
-            badges={sj.active === false ? <button onClick={() => restore(sj)} className="text-xs font-semibold text-navy-600 px-2 min-h-[36px]">{t('archived')} · {t('restore')}</button> : null}
+            badges={<>
+              <Badge k={subjectStream(sj) === 'kitab' ? 'violet' : subjectStream(sj) === 'both' ? 'gray' : 'blue'}>{subjectStream(sj) === 'both' ? t('stream_both') : t('cat_' + subjectStream(sj))}</Badge>
+              {sj.active === false && <button onClick={() => restore(sj)} className="text-xs font-semibold text-navy-600 px-2 min-h-[36px]">{t('archived')} · {t('restore')}</button>}
+            </>}
             onEdit={() => setEdit(sj)} delLabel={t('del')} onDelete={sj.active === false ? null : () => remove(sj)} />
         ))}
       </ul>

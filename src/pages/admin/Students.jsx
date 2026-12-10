@@ -1,4 +1,4 @@
-import { examMax } from '../../lib/school.js';
+import { examMax, EXAM_CATS, examCat } from '../../lib/school.js';
 import { examSubjects } from '../../store/selectors.js';
 import { classOpts } from '../../lib/school.js';
 import { useState } from 'react';
@@ -114,7 +114,6 @@ export function StudentProfile({ sid, onClose }) {
   const a = D.attStat(s.id);
   const fe = feeOf(s, D.paid);
   const exs = examsWith(state, s.id);
-  const profSubs = [...new Set(exs.flatMap((e) => examSubjects(state, e.id, s.cls)))];
   const onPhoto = (e) => {
     const file = e.target.files[0];
     if (!file) return;
@@ -193,36 +192,43 @@ export function StudentProfile({ sid, onClose }) {
                   </li>
                 ))}
             </ol>
-            {exs.length ? (
-                <div className="scroll">
-                  <table className="w-full text-sm min-w-[520px]">
-                    <thead>
-                      <tr className="text-left text-slate-500 border-b">
-                        {[t("exam"), ...profSubs.map((k) => t("sub_" + k).slice(0, lang === "ml" ? 6 : 4)), "%", t("grade"), t("rank")].map((h) => (<th key={h} className="py-2 pr-2 font-semibold">{h}</th>))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {exs.map((e) => {
-                          const r = examRows(state, e.id, s.cls).find((x) => x.s.id === s.id);
-                          return (
-                            <tr key={e.id} className="border-b border-slate-100">
-                              <td className="py-2 pr-2 font-medium">{tx(e.name)}</td>
-                              {profSubs.map((k) => (
-                                  <td key={k} className="py-2 pr-2 tabular-nums">
-                                    {r.sm[k]}
-                                    <span className="text-slate-400">/{examMax(e, s.cls, k)}</span>
-                                  </td>
+            {EXAM_CATS.map((c) => {
+              // Kitab and School results in separate tables (own subjects, %, grades, ranks)
+              const ce = exs.filter((e) => examCat(e) === c);
+              const cs = [...new Set(ce.flatMap((e) => examSubjects(state, e.id, s.cls)))];
+              return (
+                <div key={c}>
+                  <h4 className="font-bold text-navy-800 mb-1">{t('cat_' + c)}</h4>
+                  {!ce.length ? <p className="text-sm text-slate-500">{t('no_results_cat').replace('{x}', t('cat_' + c))}</p> : (
+                    <div className="scroll">
+                      <table className="w-full text-sm min-w-[520px]">
+                        <thead>
+                          <tr className="text-left text-slate-500 border-b">
+                            {[t("exam"), ...cs.map((k) => t("sub_" + k).slice(0, lang === "ml" ? 6 : 4)), "%", t("grade"), t("rank")].map((h, hi) => (<th key={hi} className="py-2 pr-2 font-semibold">{h}</th>))}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {ce.map((e) => {
+                            const r = examRows(state, e.id, s.cls).find((x) => x.s.id === s.id);
+                            return (
+                              <tr key={e.id} className="border-b border-slate-100">
+                                <td className="py-2 pr-2 font-medium">{tx(e.name)}</td>
+                                {cs.map((k) => (
+                                  <td key={k} className="py-2 pr-2 tabular-nums">{r.sm[k] ?? '—'}<span className="text-slate-400">/{examMax(e, s.cls, k)}</span></td>
                                 ))}
-                              <td className="py-2 pr-2 tabular-nums font-semibold">{Math.round(r.pct)}</td>
-                              <td className="py-2 pr-2">{r.grade}</td>
-                              <td className="py-2 pr-2">{r.rank}</td>
-                            </tr>
-                          );
-                        })}
-                    </tbody>
-                  </table>
+                                <td className="py-2 pr-2 tabular-nums font-semibold">{Math.round(r.pct)}</td>
+                                <td className="py-2 pr-2">{r.grade}</td>
+                                <td className="py-2 pr-2">{r.rank}</td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
                 </div>
-              ) : (<Empty />)}
+              );
+            })}
           </div>
         )}
       {tab === "att" && (

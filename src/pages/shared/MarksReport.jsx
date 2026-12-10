@@ -3,21 +3,31 @@ import { useState } from 'react';
 import { LineChart, PairBars } from '../../components/charts.jsx';
 import { Badge, Card, Empty, H, Seg } from '../../components/ui.jsx';
 import { useApp } from '../../context.js';
-import { examMax, findExam } from '../../lib/school.js';
+import { EXAM_CATS, examCat, examMax, exams, findExam } from '../../lib/school.js';
+import { TODAY } from '../../lib/utils.js';
 import { ProgressCardButton } from '../../components/ProgressCard.jsx';
 import { examRows, examsWith, gradeOf, subjAvg } from '../../store/selectors.js';
 
 export function ParentMarks({ sid, student }) {
   const { state, D, t, tx } = useApp();
   const s = D.byId[sid];
-  const exs = examsWith(state, sid);
+  // Kitab and School results are shown separately (own totals, %, grade, rank, trend)
+  const [cat, setCat] = useState(() => examCat(examsWith(state, sid).slice(-1)[0]));
+  const exs = examsWith(state, sid, cat);
   const [pick, setEx] = useState(null);
   const ex = exs.some((x) => x.id === pick) ? pick : exs.length ? exs[exs.length - 1].id : null;
+  const catBar = (
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <Seg val={cat} on={(c) => { setCat(c); setEx(null); }} opts={EXAM_CATS.map((c) => [c, t('cat_' + c) + ` (${examsWith(state, sid, c).length})`])} />
+      <ProgressCardButton primary sids={[sid]} />
+    </div>
+  );
   if (!exs.length) {
+    const next = exams(cat).find((x) => (x.end || x.date || '') >= TODAY);
     return (
       <div className="space-y-4">
-        <div className="flex justify-end"><ProgressCardButton primary sids={[sid]} /></div>
-        <Card c="p-6"><Empty /></Card>
+        {catBar}
+        <Card c="p-6 text-center"><Empty /><p className="text-sm text-slate-500">{t('no_results_cat').replace('{x}', t('cat_' + cat))}{next ? ' · ' + t('next_exam') + ': ' + tx(next.name) : ''}</p></Card>
       </div>
     );
   }
@@ -31,15 +41,13 @@ export function ParentMarks({ sid, student }) {
   });
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Seg val={ex} on={setEx} opts={exs.map((x) => [x.id, tx(x.name)])} />
-        <ProgressCardButton primary sids={[sid]} />
-      </div>
+      {catBar}
+      <Seg val={ex} on={setEx} opts={exs.map((x) => [x.id, tx(x.name)])} />
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <Card c="overflow-hidden">
           <div className="p-5 flex items-center justify-between gap-3 border-b border-slate-100 flex-wrap">
             <div>
-              <div className="text-sm text-slate-500">{tx(e.name)}</div>
+              <div className="text-sm text-slate-500">{t('cat_' + cat)} · {tx(e.name)}</div>
               <div className="text-3xl font-extrabold text-navy-900">{Math.round(r.pct)}%</div>
             </div>
             <div className="flex gap-2">
@@ -97,7 +105,7 @@ export function ParentMarks({ sid, student }) {
         </Card>
       </div>
       <Card c="p-5">
-        <H>{t("trend")}</H>
+        <H>{t("trend")} · {t('cat_' + cat)}</H>
         <LineChart labels={exs.map((x) => tx(x.name).replace(/Unit Test /, "UT ").replace(/ Exam$/, ""))} min={0} max={100} series={[{ name: student ? t("you") : tx(s.name), color: "#36429c", values: trendA }, { name: t("class_avg"), color: "#94a3b8", values: trendB, dash: true }]} />
       </Card>
     </div>

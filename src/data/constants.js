@@ -17,12 +17,19 @@ export const DEFAULT_SETTINGS = {
   attendance_mode: "daily",
   periods: null, // filled below
   subjects: [
-    { id: "mal", name: { en: "Malayalam", ml: "മലയാളം" } },
-    { id: "eng", name: { en: "English", ml: "ഇംഗ്ലീഷ്" } },
-    { id: "ara", name: { en: "Arabic", ml: "അറബിക്" } },
-    { id: "mat", name: { en: "Mathematics", ml: "ഗണിതം" } },
-    { id: "sci", name: { en: "Science", ml: "ശാസ്ത്രം" } },
-    { id: "soc", name: { en: "Social Science", ml: "സാമൂഹ്യശാസ്ത്രം" } },
+    // school subjects
+    { id: "mal", stream: "school", name: { en: "Malayalam", ml: "മലയാളം" } },
+    { id: "eng", stream: "school", name: { en: "English", ml: "ഇംഗ്ലീഷ്" } },
+    { id: "ara", stream: "school", name: { en: "Arabic", ml: "അറബിക്" } },
+    { id: "mat", stream: "school", name: { en: "Mathematics", ml: "ഗണിതം" } },
+    { id: "sci", stream: "school", name: { en: "Science", ml: "ശാസ്ത്രം" } },
+    { id: "soc", stream: "school", name: { en: "Social Science", ml: "സാമൂഹ്യശാസ്ത്രം" } },
+    // kitab subjects (edit in Settings → Subjects)
+    { id: "fiq", stream: "kitab", name: { en: "Fiqh", ml: "ഫിഖ്ഹ്" } },
+    { id: "aqd", stream: "kitab", name: { en: "Aqeedah", ml: "അഖീദ" } },
+    { id: "akh", stream: "kitab", name: { en: "Akhlaq", ml: "അഖ്‌ലാഖ്" } },
+    { id: "taj", stream: "kitab", name: { en: "Tajweed", ml: "തജ്‌വീദ്" } },
+    { id: "tha", stream: "kitab", name: { en: "Thareekh", ml: "താരീഖ്" } },
   ],
   fee_categories: [
     { id: "tuition", name: { en: "Monthly fee", ml: "മാസഫീസ്" }, kind: "monthly", amounts: { "6": 1300, "7": 1500, "9": 1800 } },
@@ -37,13 +44,20 @@ export const CURM = TODAY.slice(0, 7) < FEE_MONTHS[0] ? FEE_MONTHS[0] : TODAY.sl
 
 
 // Default exams for a new install (managed in the app afterwards: Marks & exams → Manage exams)
+// Two exam streams (see lib/school.js EXAM_TYPES). Ids t1/t2/an/ut1… are kept from earlier versions.
 export const DEFAULT_EXAMS = [
-  { id: "ut1", name: { en: "Unit Test 1", ml: "യൂണിറ്റ് ടെസ്റ്റ് 1" }, max: 50, date: "2026-07-15", year: "2026-27" },
-  { id: "t1", name: { en: "First Term Exam", ml: "ഒന്നാം പാദവാർഷിക പരീക്ഷ" }, max: 100, date: "2026-08-20", year: "2026-27" },
-  { id: "ut2", name: { en: "Unit Test 2", ml: "യൂണിറ്റ് ടെസ്റ്റ് 2" }, max: 50, date: "2026-10-28", year: "2026-27" },
-  { id: "t2", name: { en: "Second Term Exam", ml: "രണ്ടാം പാദവാർഷിക പരീക്ഷ" }, max: 100, date: "2026-12-14", end: "2026-12-22", year: "2026-27" },
-  { id: "ut3", name: { en: "Unit Test 3", ml: "യൂണിറ്റ് ടെസ്റ്റ് 3" }, max: 50, date: "2027-01-28", year: "2026-27" },
-  { id: "an", name: { en: "Annual Exam", ml: "വാർഷിക പരീക്ഷ" }, max: 100, date: "2027-03-02", end: "2027-03-12", year: "2026-27" }
+  // Kitab exams
+  { id: "ks1", cat: "kitab", type: "sem1", name: { en: "First Semester Examination", ml: "ഫസ്റ്റ് സെമസ്റ്റർ എക്സാമിനേഷൻ" }, max: 100, date: "2026-10-05", end: "2026-10-10", year: "2026-27" },
+  { id: "km1", cat: "kitab", type: "monthly", name: { en: "Monthly Examination — November", ml: "മന്ത്ലി എക്സാമിനേഷൻ — നവംബർ" }, max: 50, date: "2026-11-20", year: "2026-27" },
+  { id: "ks2", cat: "kitab", type: "sem2", name: { en: "Second Semester Examination", ml: "സെക്കൻഡ് സെമസ്റ്റർ എക്സാമിനേഷൻ" }, max: 100, date: "2027-02-15", end: "2027-02-20", year: "2026-27" },
+  // School exams — main
+  { id: "t1", cat: "school", type: "onam", name: { en: "Onam Examination", ml: "ഓണം എക്സാമിനേഷൻ" }, max: 100, date: "2026-08-20", year: "2026-27" },
+  { id: "t2", cat: "school", type: "christmas", name: { en: "Christmas Examination", ml: "ക്രിസ്മസ് എക്സാമിനേഷൻ" }, max: 100, date: "2026-12-14", end: "2026-12-22", year: "2026-27" },
+  { id: "an", cat: "school", type: "annual", name: { en: "Annual Examination", ml: "ആനുവൽ എക്സാമിനേഷൻ" }, max: 100, date: "2027-03-02", end: "2027-03-12", year: "2026-27" },
+  // School exams — other (unit)
+  { id: "ut1", cat: "school", type: "unit", name: { en: "Unit Test 1", ml: "യൂണിറ്റ് ടെസ്റ്റ് 1" }, max: 50, date: "2026-07-15", year: "2026-27" },
+  { id: "ut2", cat: "school", type: "unit", name: { en: "Unit Test 2", ml: "യൂണിറ്റ് ടെസ്റ്റ് 2" }, max: 50, date: "2026-10-28", year: "2026-27" },
+  { id: "ut3", cat: "school", type: "unit", name: { en: "Unit Test 3", ml: "യൂണിറ്റ് ടെസ്റ്റ് 3" }, max: 50, date: "2027-01-28", year: "2026-27" },
 ];
 export const DEFAULT_PERIODS = [
   { start: "09:30", end: "10:15" }, { start: "10:15", end: "11:00" }, { start: "11:15", end: "12:00" },
