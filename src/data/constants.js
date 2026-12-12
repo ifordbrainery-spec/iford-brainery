@@ -1,7 +1,7 @@
 // Fixed settings: period times, academic-year months, exam calendar.
 // Classes, subjects, fee categories, admission year and point activities are managed in the app
 // (Settings page) — their starting values are the DEFAULT_* lists below.
-import { TODAY, parseD } from '../lib/utils.js';
+import { HOLIDAY_WD, TODAY, parseD } from '../lib/utils.js';
 import { periodCount, subjects, timetableFor } from '../lib/school.js';
 
 export const SUBJ = ["mal", "eng", "ara", "mat", "sci", "soc"]; // ids of the default subjects (sample data)
@@ -68,7 +68,7 @@ export const DEFAULT_PERIODS = [
 // Classes with no timetable yet fall back to a simple rotation of the subject list.
 export function timetable(cls, dateStr) {
   const wd = parseD(dateStr).getDay();
-  if (wd === 0) return null;
+  if (wd === HOLIDAY_WD) return null; // Friday: weekly holiday (Sunday is a working day)
   const n = periodCount(cls);
   const rows = timetableFor(cls);
   if (rows.length) return Array.from({ length: n }, (_, i) => rows.find((r) => r.wd === wd && r.p === i + 1)?.sub || null);

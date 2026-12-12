@@ -13,7 +13,7 @@
 import { supabase } from './supabaseClient.js';
 import { makeSeed } from '../data/sampleData.js';
 
-const KEY = 'mhib-proto-v10';
+const KEY = 'mhib-proto-v11';
 
 const LocalService = {
   mode: 'local',
@@ -22,7 +22,7 @@ const LocalService = {
       const raw = localStorage.getItem(KEY);
       if (raw) {
         const o = JSON.parse(raw);
-        if (o && o.v === 10) return o;
+        if (o && o.v === 11) return o;
       }
     } catch (e) { /* storage unavailable */ }
     return makeSeed();

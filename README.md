@@ -184,7 +184,7 @@ decides which rows each person sees.
    optional https link and can be **pinned** to the top (the pin can be removed later). Parents and students get
    a *Notice board* page, and their dashboards show *Recent notices*.
 4. **Timetable & study materials**:
-   - *Timetable*: a weekly grid for each class (Mon–Sat × periods) with subject and teacher. Admins and
+   - *Timetable*: a weekly grid for each class (Sat–Thu × periods; Friday is the weekly holiday) with subject and teacher. Admins and
      teachers edit it there. Parents and students only view it. Phones show one day at a time.
    - Period times are set in Settings.
    - *Homework & materials*: parents and students see homework and study material for their class,
@@ -201,6 +201,27 @@ decides which rows each person sees.
 New tables: `exams`, `exam_subjects`, `timetable`. New columns: `posts.link` and `posts.pinned`.
 New settings: `academic_year`, `attendance_mode`, `periods`. Attendance now allows period 0 (the whole
 day) and status `E` (leave), and `marks.exam_id` now references `exams`.
+
+### Upgrade 012 — Working week: Saturday – Thursday, Friday holiday
+
+**Working days:** Saturday, Sunday, Monday, Tuesday, Wednesday, Thursday. **Friday is the weekly holiday** across the app.
+
+- **Timetable:** the columns are Saturday → Thursday, in that order, with up to 12 periods a day. This applies to the admin edit grid and to the teacher, parent and student views. On phones the day buttons follow the same order.
+  - Each cell has a **Subject dropdown** listing every subject from Settings, grouped as School subjects and Kitab subjects.
+  - Each cell also has a **Teacher dropdown** filled from the Teachers page. A name typed in earlier that isn't in the Teachers list is kept and marked "(not in Teachers list)".
+- **Attendance:** works normally from Saturday to Thursday, Sunday included.
+  - On a Friday the page shows **"Weekly Holiday (Friday)"** instead of the student list.
+  - Admins see a "Special class today — take attendance" switch for a Friday special class. Teachers just see the notice.
+  - A Friday that already has attendance saved stays open.
+- **Dashboards & calendars:** charts such as "Attendance, last 10 school days" leave Fridays out and include Sundays. The parents' and students' attendance calendar runs Saturday → Friday, with Friday greyed out. On a Friday, "Today" shows the holiday.
+
+**Existing database?** Run `supabase/upgrade_012_working_week.sql` once. It is safe to run twice.
+- The timetable may now use Sunday, and Friday is refused.
+- Periods already saved for **Friday are moved to Sunday**, so nothing is lost. Check Sunday's column afterwards.
+- It adds `teacher_names()`, which gives admins and teachers the teacher names only (no phone or email) for the dropdown.
+- Attendance tables need no change.
+- A fresh `schema.sql` already includes all of this as section 15.
+- Run it before `npm run seed` on an old database, because the demo timetable uses Sunday.
 
 ### Upgrade 011 — Kitab Exam & School Exam (two exam streams)
 
@@ -409,6 +430,7 @@ supabase/upgrade_007_class_periods.sql    class-wise period timings, 12 periods 
 supabase/upgrade_009_roles_teachers.sql   4 roles (committee removed), teachers' classes & subjects (+ redeploy admin-users)
 supabase/upgrade_010_delete_students_classes.sql   delete a student / an unused class safely
 supabase/upgrade_011_exam_streams.sql              Kitab Exam / School Exam categories and types
+supabase/upgrade_012_working_week.sql              Saturday–Thursday week (Friday holiday), teacher names for the timetable
 supabase/functions/admin-users/   Edge Function: create login, reset password, remove login
 scripts/seed.mjs          loads the sample data into Supabase
 ```

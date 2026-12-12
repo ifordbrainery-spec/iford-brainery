@@ -5,7 +5,7 @@ import { Badge, Card, H, Meter, SBadge } from '../../components/ui.jsx';
 import { useApp, useFmt } from '../../context.js';
 import { timetable } from '../../data/constants.js';
 import { periodTime } from '../../lib/school.js';
-import { TODAY, pad, parseD } from '../../lib/utils.js';
+import { TODAY, isHoliday, pad } from '../../lib/utils.js';
 import { dayMark, dayStat } from '../../store/selectors.js';
 
 const DOT = { P: 'bg-emerald-500', A: 'bg-rose-500', L: 'bg-amber-400', E: 'bg-sky-500' };
@@ -18,14 +18,14 @@ export function AttCalendar({ sid }) {
   const [ym, setYm] = useState(TODAY.slice(0, 7));
   const [sel, setSel] = useState(TODAY);
   const [y, m] = ym.split('-').map(Number);
-  const start = (new Date(y, m - 1, 1).getDay() + 6) % 7;
+  const start = (new Date(y, m - 1, 1).getDay() + 1) % 7; // weeks run Saturday → Friday (the weekly holiday)
   const dim = new Date(y, m, 0).getDate();
   const cells = [...Array(start).fill(null), ...Array.from({ length: dim }, (_, i) => `${ym}-${pad(i + 1)}`)];
   const shift = (k) => { const d = new Date(y, m - 1 + k, 1); setYm(`${d.getFullYear()}-${pad(d.getMonth() + 1)}`); };
   const minYm = (D.days[0] || TODAY).slice(0, 7);
   const month = D.attStat(sid, ym);
   const year = D.attStat(sid);
-  const wk = lang === 'ml' ? ['തി', 'ചൊ', 'ബു', 'വ്യാ', 'വെ', 'ശ', 'ഞാ'] : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  const wk = lang === 'ml' ? ['ശ', 'ഞാ', 'തി', 'ചൊ', 'ബു', 'വ്യാ', 'വെ'] : ['Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
   const daily = dayMark(state, sid, s.cls, sel);
   const periodsSel = dayStat(state, sid, s.cls, sel);
   const tt = timetable(s.cls, sel);
@@ -67,7 +67,7 @@ export function AttCalendar({ sid }) {
               const v = D.dayOf(sid, d);
               const ps = dayStat(state, sid, s.cls, d);
               const hasPeriods = ps.some(Boolean) && !dayMark(state, sid, s.cls, d);
-              const sun = parseD(d).getDay() === 0;
+              const sun = isHoliday(d) && !v && !ps.some(Boolean); // Friday, unless a special class was held
               const fut = d > TODAY;
               return (
                 <button key={d} disabled={sun || fut} onClick={() => setSel(d)} aria-label={f.d(d) + (v ? ' — ' + t({ P: 'present', A: 'absent', L: 'late_partial', E: 'leave' }[v]) : '')}
@@ -91,7 +91,7 @@ export function AttCalendar({ sid }) {
         </Card>
         <Card c="p-5 lg:sticky lg:top-24">
           <H>{f.d(sel, { weekday: 'long', day: 'numeric', month: 'long' })}</H>
-          {parseD(sel).getDay() === 0 ? <div className="text-sm text-slate-500">{t('sunday')}</div> : daily ? (
+          {isHoliday(sel) && !daily && !periodsSel.some(Boolean) ? <div className="text-sm text-slate-500">{t('friday_holiday')}</div> : daily ? (
             <div className="flex items-center gap-3 rounded-xl bg-slate-50 px-3 py-3">
               <span className="flex-1 text-sm font-semibold">{t('full_day')}</span><SBadge st={daily} />
             </div>

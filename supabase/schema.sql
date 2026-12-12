@@ -10,6 +10,7 @@
 --  12. teachers: phone, assigned classes & subjects (database-enforced for attendance, marks & timetable)
 --  13. delete_student / delete_class: remove a student or an unused class with everything that belongs to it
 --  14. exam streams: exams.exam_category ('kitab' | 'school') and exams.exam_type
+--  15. working week Saturday – Thursday (Friday = weekly holiday) & teacher names for the timetable
 --
 -- Bilingual text (names, titles, messages) is stored as jsonb: {"en": "...", "ml": "..."}
 -- or a plain JSON string when only one language was typed.
@@ -668,7 +669,7 @@ alter table public.posts add constraint posts_link_check check (link is null or 
 
 create table if not exists public.timetable (
   class     text     not null references public.classes (id) on update cascade on delete cascade,
-  weekday   smallint not null check (weekday between 1 and 6),   -- 1 = Monday … 6 = Saturday
+  weekday   smallint not null check (weekday between 0 and 6 and weekday <> 5),   -- Sat 6, Sun 0, Mon 1 … Thu 4; Friday (5) = weekly holiday
   period    smallint not null check (period between 1 and 12),
   subject   text,                                                -- subject id from app_settings.subjects
   teacher   text,
@@ -1318,3 +1319,62 @@ grant usage on schema public to anon, authenticated;
 grant select, insert, update, delete on table public.exams, public.exam_subjects, public.marks, public.app_settings to authenticated;
 grant select on table public.classes, public.app_settings to anon;   -- public admission form
 grant usage, select on all sequences in schema public to authenticated;
+
+-- ═════════════════════════ 15. Working week: Saturday – Thursday, Friday holiday (upgrade 012) ═════════════════════════
+-- Same as supabase/upgrade_012_working_week.sql.
+
+-- ───────────── 15.1 Timetable weekdays ─────────────
+
+-- remove the old "weekday between 1 and 6" check, whatever name it was given
+do $$
+declare c record;
+begin
+  for c in
+    select con.conname
+      from pg_constraint con
+     where con.conrelid = 'public.timetable'::regclass
+       and con.contype = 'c'
+       and pg_get_constraintdef(con.oid) ilike '%weekday%'
+  loop
+    execute format('alter table public.timetable drop constraint %I', c.conname);
+  end loop;
+end $$;
+
+-- Friday → Sunday (only where Sunday's period is still empty, so a second run changes nothing)
+update public.timetable t
+   set weekday = 0
+ where t.weekday = 5
+   and not exists (select 1 from public.timetable s
+                    where s.class = t.class and s.weekday = 0 and s.period = t.period);
+
+-- anything still on a Friday (only possible if Sunday was already filled) is dropped
+delete from public.timetable where weekday = 5;
+
+alter table public.timetable
+  add constraint timetable_weekday_check
+  check (weekday between 0 and 6 and weekday <> 5);   -- 6 Sat, 0 Sun, 1 Mon, 2 Tue, 3 Wed, 4 Thu; 5 Fri = holiday
+
+comment on column public.timetable.weekday is
+  '0 = Sunday, 1 = Monday, 2 = Tuesday, 3 = Wednesday, 4 = Thursday, 6 = Saturday. Friday (5) is the weekly holiday.';
+
+-- ───────────── 2. Teacher names for the timetable ─────────────
+
+create or replace function public.teacher_names()
+returns table (id uuid, full_name text)
+language sql stable security definer set search_path = public as $$
+  select p.id, p.full_name
+    from profiles p
+   where p.role = 'teacher'
+     and coalesce(p.full_name, '') <> ''
+     and is_staff()                       -- admins and teachers only
+   order by p.full_name
+$$;
+
+revoke all on function public.teacher_names() from public, anon;
+grant execute on function public.teacher_names() to authenticated;
+
+-- ───────────── 3. Permissions (no 403 errors) ─────────────
+-- profiles stays closed to anon (it holds phone numbers and emails).
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on table public.timetable, public.attendance to authenticated;
+grant select on table public.classes, public.app_settings to anon;   -- public admission form

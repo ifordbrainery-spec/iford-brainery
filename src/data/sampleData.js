@@ -84,7 +84,7 @@ export function makeSeed() {
   const days = [];
   const d = parseD(TODAY);
   while (days.length < 40) {
-    if (d.getDay() !== 0) days.unshift(ds(d));
+    if (d.getDay() !== 5) days.unshift(ds(d)); // Friday = weekly holiday
     d.setDate(d.getDate() - 1);
   }
   days.forEach((day) => ["7", "9"].forEach((c) => {
@@ -182,7 +182,7 @@ export function makeSeed() {
       const neg = r() < (low[st.id] ? 0.45 : 0.18);
       const cat = neg ? MINUS[Math.floor(r() * 3)] : (r() < 0.1 ? 'achieve' : PLUS[Math.floor(r() * PLUS.length)]);
       const date = addDays(TODAY, -Math.floor(r() * 62));
-      if (parseD(date).getDay() === 0) continue;
+      if (parseD(date).getDay() === 5) continue;
       points.push({ id: 'p' + i + '_' + k, sid: st.id, delta: PC[cat].points, cat, title: PC[cat].title, reason: null, date, by: TEACH[(i + k) % 3] });
     }
   });
@@ -197,16 +197,16 @@ export function makeSeed() {
   ] };
   const pointCats = DEFAULT_POINT_CATS.map((c) => ({ ...c }));
   setSchool({ classes, settings, pointCats, exams }); // fee notifications below need the fee categories
-  // weekly timetable for classes 7 and 9 (Mon–Sat × 6 periods), rotating the subjects
-  const TEACHER = { mal: "Sajna", eng: "Faisal", ara: "Rasheed", mat: "Shameer", sci: "Haseena", soc: "Jaleel" };
+  // weekly timetable for classes 7 and 9 (Sat–Thu × 6 periods), rotating the subjects; teachers from the Teachers list
+  const TEACHER = { mal: "Sajna Teacher", eng: "Sajna Teacher", ara: "Ustad Faisal", mat: "Rasheed Master", sci: "Rasheed Master", soc: "Sajna Teacher" };
   const timetable = [];
-  ["7", "9"].forEach((c, ci) => { for (let wd = 1; wd <= 6; wd++) for (let p = 1; p <= DEFAULT_PERIODS.length; p++) {
+  ["7", "9"].forEach((c, ci) => { for (const wd of [6, 0, 1, 2, 3, 4]) for (let p = 1; p <= DEFAULT_PERIODS.length; p++) {
     const sub = SUBJ[(p - 1 + wd * (ci ? 5 : 1) + ci * 2) % SUBJ.length];
     timetable.push({ cls: c, wd, p, sub, teacher: TEACHER[sub] });
   } });
   settings.fest_live = true; settings.fest_edition = 'fe_2026'; // demo: the fest is on
   const fest = makeFest(students, TODAY);
-  let seed = { v: 10, fest, classes, settings, pointCats, exams, timetable, seed: TODAY, students, attendance, marks, payments, seq, remarks, posts, applicants, done: {}, points, notifications: [], notifRead: {}, private: priv };
+  let seed = { v: 11, fest, classes, settings, pointCats, exams, timetable, seed: TODAY, students, attendance, marks, payments, seq, remarks, posts, applicants, done: {}, points, notifications: [], notifRead: {}, private: priv };
   // recent events → parent notifications (as the database triggers would have created them)
   const at = (d) => d + 'T10:00:00';
   const since = addDays(TODAY, -12);

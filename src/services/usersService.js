@@ -55,6 +55,8 @@ const LocalUsers = {
     writeDemo(all.map((x) => (x.id === id ? { ...x, email: email.trim() } : x)));
   },
   async remove(id) { writeDemo(readDemo().filter((x) => x.id !== id)); },
+  // names only, for the timetable's Teacher dropdown
+  async teacherNames() { return readDemo().filter((x) => x.role === 'teacher').map((x) => ({ id: x.id, full_name: x.full_name })); },
 };
 
 /* ---------------- Supabase ---------------- */
@@ -86,6 +88,14 @@ const RemoteUsers = {
   async setPassword(id, password) { return callFn({ action: 'set_password', id, password }); },
   async setEmail(id, email) { return callFn({ action: 'set_email', id, email: email.trim() }); },
   async remove(id) { return callFn({ action: 'delete', id }); },
+  // Names only (no phone / email), for the timetable's Teacher dropdown. Admins and teachers may call it
+  // (supabase/upgrade_012_working_week.sql → teacher_names()). Before that upgrade, admins fall back to profiles.
+  async teacherNames() {
+    const { data, error } = await supabase.rpc('teacher_names');
+    if (!error && Array.isArray(data)) return data;
+    const r = await supabase.from('profiles').select('id, full_name').eq('role', 'teacher');
+    return r.error ? [] : r.data || [];
+  },
 };
 
 export const UsersService = supabase ? RemoteUsers : LocalUsers;

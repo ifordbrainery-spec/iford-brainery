@@ -36,6 +36,7 @@ import { DataService } from './services/dataService.js';
 import { supabase } from './services/supabaseClient.js';
 import { prepareAction, reducer } from './store/reducer.js';
 import { attPct, buildDays } from './store/selectors.js';
+import { isHoliday } from './lib/utils.js';
 
 const REMOTE = DataService.mode === 'supabase';
 
@@ -200,7 +201,8 @@ function Shell({ initial, lang, setLang, fixedRole, profile, onSignOut }) {
     const dset = new Set();
     Object.values(days.byStudent).forEach((m) => Object.keys(m).forEach((d) => dset.add(d)));
     const attStat = (id, ym) => attPct(Object.entries(days.byStudent[id] || {}).filter(([d]) => !ym || d.startsWith(ym)).map(([, v]) => v));
-    return { byId, paid, days: [...dset].sort(), dayOf: (id, d) => days.byStudent[id]?.[d] || null, classDay: days.classDay, attStat, attPct: (id) => attStat(id).pct };
+    return { byId, paid, days: [...dset].filter((d) => !isHoliday(d)).sort(), // school days: Saturday – Thursday (Friday is the weekly holiday)
+      dayOf: (id, d) => days.byStudent[id]?.[d] || null, classDay: days.classDay, attStat, attPct: (id) => attStat(id).pct };
   }, [state]);
 
   const canManage = realAdmin && viewRole === 'admin'; // users, teachers, settings: admins only (matches RLS)

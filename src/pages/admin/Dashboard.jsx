@@ -8,7 +8,7 @@ import { useApp, useFmt } from '../../context.js';
 import { CURM } from '../../data/constants.js';
 import { monthlyRate } from '../../lib/school.js';
 import { absMsg } from '../../lib/messages.js';
-import { TODAY, money } from '../../lib/utils.js';
+import { TODAY, isHoliday, money } from '../../lib/utils.js';
 import { feeOf } from '../../store/selectors.js';
 
 export function AdminDash({ go }) {
@@ -30,7 +30,8 @@ export function AdminDash({ go }) {
   // this month: dues of monthly fee categories vs. what was collected for this month
   const exp = studs.filter((s) => feeOf(s, D.paid).overall !== "na").reduce((a, s) => a + monthlyRate(s.cls), 0);
   const col = state.payments.filter((p) => p.month === CURM).reduce((a, p) => a + p.amount, 0);
-  const days = D.days.slice(-10);
+  const days = D.days.slice(-10); // last 10 school days (Sat–Thu; Fridays are left out)
+  const friday = isHoliday(TODAY);
   const dayPct = (d, c) => D.classDay(c, d).pct;
   const byCls = classIds().map((c) => {
     const o = { paid: 0, pending: 0, overdue: 0 };
@@ -49,7 +50,7 @@ export function AdminDash({ go }) {
             {classIds().map((c) => <Badge key={c} k="blue">{t("cls" + c)}: {studs.filter((s) => s.cls === c).length}</Badge>)}
           </div>
         </Stat>
-        <Stat icon="calendar" label={t("today_att")} value={todayPct == null ? "—" : todayPct + "%"} sub={todayPct == null ? t("not_marked") : `${t("present")} ${todayAll.P + todayAll.L} · ${t("absent")} ${todayAll.A} · ${t("leave")} ${todayAll.E}`}>
+        <Stat icon="calendar" label={t("today_att")} value={todayPct == null ? "—" : todayPct + "%"} sub={todayPct == null ? (friday ? t("friday_holiday") : t("not_marked")) : `${t("present")} ${todayAll.P + todayAll.L} · ${t("absent")} ${todayAll.A} · ${t("leave")} ${todayAll.E}`}>
           <div className="mt-4"><Meter pct={todayPct} color="#059669" /></div>
         </Stat>
         <Stat icon="wallet" label={t("fee_month")} value={money(col)} sub={`${t("total")} ${money(exp)} · ${f.m(CURM)}`}>

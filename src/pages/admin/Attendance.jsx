@@ -2,6 +2,8 @@
 //   Daily mode:       one mark per student per day — Present / Absent / Leave (saved as period 0)
 //   Period-wise mode: each period — Present / Late / Absent / Leave
 // The default mode is set in Settings; teachers can switch for a particular day.
+// Working days: Saturday – Thursday (Sunday included). Friday is the weekly holiday: the page shows a
+// notice instead, and an admin can switch on "Special class today" for a Friday when one is held.
 import { useState } from 'react';
 import { Icon } from '../../components/Icon.jsx';
 import { Avatar, Badge, Btn, Card, Empty, H, Seg, WaBtn } from '../../components/ui.jsx';
@@ -9,7 +11,7 @@ import { useApp, useFmt } from '../../context.js';
 import { timetable } from '../../data/constants.js';
 import { absMsg } from '../../lib/messages.js';
 import { attendanceMode, classOpts, firstClass, periodCount, periodTime } from '../../lib/school.js';
-import { TODAY, parseD } from '../../lib/utils.js';
+import { TODAY, isHoliday } from '../../lib/utils.js';
 import { waNumber } from '../../lib/students.js';
 
 const STYLE = { P: 'bg-emerald-600', L: 'bg-amber-500', A: 'bg-rose-600', E: 'bg-sky-600' };
@@ -17,7 +19,7 @@ const SHORT = { en: { P: 'P', L: 'L', A: 'A', E: 'LV' }, ml: { P: 'ഹാ', L: '
 const KEY = { P: 'present', L: 'late', A: 'absent', E: 'leave' };
 
 export function Attendance() {
-  const { state, dispatch, t, tx, lang, toast, canEdit } = useApp();
+  const { state, dispatch, t, tx, lang, toast, canEdit, canManage } = useApp();
   const f = useFmt();
   const [cls, setCls] = useState(() => firstClass(state.students));
   const n = periodCount(cls); // this class's own number of periods (Settings → Period times)
@@ -34,7 +36,10 @@ export function Attendance() {
   const rec = state.attendance[key] || {};
   const studs = state.students.filter((s) => s.cls === cls).sort((a, b) => a.roll - b.roll);
   const tt = timetable(cls, date);
-  const sunday = parseD(date).getDay() === 0;
+  const holiday = isHoliday(date); // Friday
+  const [special, setSpecial] = useState({}); // admin override: { 'date|cls': true } for a Friday special class
+  const recorded = Object.keys(state.attendance).some((k) => k.startsWith(`${date}|${cls}|`));
+  const closed = holiday && !recorded && !special[`${date}|${cls}`];
   const codes = mode === 'daily' ? ['P', 'A', 'E'] : ['P', 'L', 'A', 'E'];
   const c = { P: 0, A: 0, L: 0, E: 0 };
   studs.forEach((s) => rec[s.id] && c[rec[s.id]]++);
@@ -79,7 +84,28 @@ export function Attendance() {
         )}
       </Card>
 
-      {sunday ? <Card c="p-6 text-center text-slate-500">{t('sunday')}</Card> : (
+      {holiday && !closed && (
+        <div className="rounded-xl bg-amber-50 text-amber-900 px-4 py-2.5 text-sm flex flex-wrap items-center gap-2">
+          <Icon n="calendar" s={16} /><b>{t('friday_special_on')}</b><span className="text-amber-800">· {t('friday_holiday')}</span>
+          {canManage && !recorded && <button type="button" className="ml-auto underline font-semibold" onClick={() => setSpecial((o) => ({ ...o, [`${date}|${cls}`]: false }))}>{t('cancel')}</button>}
+        </div>
+      )}
+      {closed ? (
+        <Card c="p-6 text-center space-y-2">
+          <div className="mx-auto w-12 h-12 rounded-2xl bg-amber-50 text-amber-700 grid place-items-center"><Icon n="calendar" s={24} /></div>
+          <div className="text-lg font-bold text-navy-900">{t('friday_holiday')}</div>
+          <p className="text-sm text-slate-500">{t('friday_holiday_note')}</p>
+          {canManage && (
+            <div className="pt-2">
+              <label className="inline-flex items-center gap-2 text-sm font-semibold text-navy-800 cursor-pointer">
+                <input type="checkbox" className="w-5 h-5 accent-navy-700" checked={false} onChange={() => setSpecial((o) => ({ ...o, [`${date}|${cls}`]: true }))} />
+                {t('friday_special')}
+              </label>
+              <p className="text-xs text-slate-500 mt-1">{t('friday_special_help')}</p>
+            </div>
+          )}
+        </Card>
+      ) : (
         <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] gap-4 items-start">
           <Card c="overflow-hidden">
             <div className="p-4 flex flex-wrap items-center gap-2 justify-between border-b border-slate-100">

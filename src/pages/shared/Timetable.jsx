@@ -1,14 +1,16 @@
-// Weekly timetable per class (Mon–Sat × periods). Admin/teachers can edit; everyone else views.
-// Period times are set in Settings.
-import { useState } from 'react';
+// Weekly timetable per class: Saturday – Thursday (Friday is the weekly holiday) × up to 12 periods.
+// Admin/teachers can edit; everyone else views. Period times are set in Settings.
+// Each cell: a subject (all Kitab and School subjects from Settings) and a teacher from the Teachers list.
+import { useEffect, useState } from 'react';
 import { Icon } from '../../components/Icon.jsx';
 import { Btn, Card, Empty, Seg } from '../../components/ui.jsx';
 import { useApp } from '../../context.js';
-import { classOpts, firstClass, periodCount, periodRange, periodTime, subjects, timetableFor } from '../../lib/school.js';
-import { TODAY, parseD } from '../../lib/utils.js';
+import { classOpts, firstClass, periodCount, periodRange, periodTime, subjectList, subjectStream, timetableFor } from '../../lib/school.js';
+import { TODAY, WORK_DAYS, parseD } from '../../lib/utils.js';
+import { UsersService } from '../../services/usersService.js';
 
-const DAYS = [1, 2, 3, 4, 5, 6];
-const dayName = (wd, loc, style = 'short') => new Date(2026, 10, 1 + wd).toLocaleDateString(loc, { weekday: style }); // 2 Nov 2026 is a Monday
+const DAYS = WORK_DAYS; // Saturday, Sunday, Monday, Tuesday, Wednesday, Thursday
+const dayName = (wd, loc, style = 'short') => new Date(2026, 10, 1 + wd).toLocaleDateString(loc, { weekday: style }); // 1 Nov 2026 is a Sunday (wd 0)
 
 export function Timetable({ sid }) {
   const { state, D, dispatch, t, lang, toast, canEdit, scope } = useApp();
@@ -24,7 +26,19 @@ export function Timetable({ sid }) {
   const cellOf = (wd, p) => rows.find((r) => r.wd === wd && r.p === p);
   const [edit, setEdit] = useState(null); // draft: { 'wd|p': { sub, teacher } }
   const todayWd = parseD(TODAY).getDay();
-  const [day, setDay] = useState(todayWd >= 1 && todayWd <= 6 ? todayWd : 1);
+  const [day, setDay] = useState(DAYS.includes(todayWd) ? todayWd : DAYS[0]);
+  const [teachers, setTeachers] = useState(null); // names from the Teachers list (loaded when editing starts)
+  useEffect(() => {
+    if (!edit || teachers) return;
+    let on = true;
+    UsersService.teacherNames().then((r) => on && setTeachers([...new Set((r || []).map((x) => (x.full_name || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b))), () => on && setTeachers([]));
+    return () => { on = false; };
+  }, [edit, teachers]);
+  // every configured subject, grouped: School (and "both") first, then Kitab
+  const subRows = subjectList().filter((sj) => !mySubs || mySubs.includes(sj.id));
+  const subOpts = subRows.map((sj) => sj.id);
+  const subGroups = [['tt_school_subjects', subRows.filter((sj) => subjectStream(sj) !== 'kitab')], ['tt_kitab_subjects', subRows.filter((sj) => subjectStream(sj) === 'kitab')]]
+    .map(([g, l]) => [g, l.map((sj) => sj.id)]).filter(([, l]) => l.length);
 
   const startEdit = () => setEdit(Object.fromEntries(DAYS.flatMap((wd) => Array.from({ length: n }, (_, i) => {
     const c = cellOf(wd, i + 1);
@@ -50,9 +64,14 @@ export function Timetable({ sid }) {
         <div className="space-y-1">
           <select className="fld !min-h-[36px] !py-1 text-sm" value={edit[k].sub} onChange={(e) => setCell(k, 'sub', e.target.value)} aria-label={`${dayName(wd, loc)} P${p}`}>
             <option value="">—</option>
-            {subjects().filter((sj) => !mySubs || mySubs.includes(sj)).map((sj) => <option key={sj} value={sj}>{t('sub_' + sj)}</option>)}
+            {subGroups.map(([g, l]) => <optgroup key={g} label={t(g)}>{l.map((sj) => <option key={sj} value={sj}>{t('sub_' + sj)}</option>)}</optgroup>)}
+            {edit[k].sub && !subOpts.includes(edit[k].sub) && <option value={edit[k].sub}>{t('sub_' + edit[k].sub)}</option>}
           </select>
-          <input className="fld !min-h-[34px] !py-1 text-xs" placeholder={t('teacher')} value={edit[k].teacher} onChange={(e) => setCell(k, 'teacher', e.target.value)} />
+          <select className="fld !min-h-[34px] !py-1 text-xs" value={edit[k].teacher} onChange={(e) => setCell(k, 'teacher', e.target.value)} aria-label={`${dayName(wd, loc)} P${p} — ${t('teacher')}`}>
+            <option value="">{teachers ? '— ' + t('pick_teacher') : t('loading')}</option>
+            {(teachers || []).map((n) => <option key={n} value={n}>{n}</option>)}
+            {edit[k].teacher && teachers && !teachers.includes(edit[k].teacher) && <option value={edit[k].teacher}>{edit[k].teacher} {t('teacher_not_listed')}</option>}
+          </select>
         </div>
       );
     }
@@ -72,6 +91,7 @@ export function Timetable({ sid }) {
           <div className="flex gap-2"><Btn kind="ghost" on={() => setEdit(null)}>{t('cancel')}</Btn><Btn on={save}><Icon n="check" s={16} />{t('save')}</Btn></div>
         ) : <Btn kind="ghost" on={startEdit}><Icon n="edit" s={16} />{t('edit_timetable')}</Btn>)}
       </Card>
+      {edit && teachers && !teachers.length && <Card c="p-3 text-sm text-amber-800 bg-amber-50">{t('no_teachers_yet')}</Card>}
 
       {!rows.length && !edit ? (
         <Card c="p-6 text-center"><Empty /><p className="text-sm text-slate-500">{t('no_timetable')}</p></Card>

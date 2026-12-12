@@ -32,3 +32,9 @@ export const money = (n) => "₹" + Number(n).toLocaleString("en-IN");
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 export const waLink = (phone, text) => `https://wa.me/${String(phone).replace(/\D/g, "")}?text=${encodeURIComponent(text)}`;
+
+// The institution's working week: Saturday – Thursday. Friday is the weekly holiday.
+// Weekday numbers follow JavaScript's Date#getDay (0 = Sunday … 6 = Saturday).
+export const WORK_DAYS = [6, 0, 1, 2, 3, 4]; // Sat, Sun, Mon, Tue, Wed, Thu — in this order
+export const HOLIDAY_WD = 5;                  // Friday
+export const isHoliday = (s) => parseD(s).getDay() === HOLIDAY_WD;
