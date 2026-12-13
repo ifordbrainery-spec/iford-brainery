@@ -183,6 +183,24 @@ New tables: `exams`, `exam_subjects`, `timetable`. New columns: `posts.link` and
 New settings: `academic_year`, `attendance_mode`, `periods`. Attendance now allows period 0 (the whole
 day) and status `E` (leave), and `marks.exam_id` now references `exams`.
 
+### Still seeing "Failed to send a request to the Edge Function"?
+
+Nothing in this version calls an Edge Function, so that message means the site is still serving an **older build**.
+1. **Check the version:** the login screen and the sidebar show **Version 3.1.0 · accounts in-app**.
+   If they don't, the new code isn't live yet.
+2. **Upload the whole project:** upload the ZIP so that it **replaces** the repository contents. In particular
+   `src/services/usersService.js` must be the new one; if an old `supabase/functions` folder is still in the
+   repository, delete it.
+3. **Let the host rebuild:** make sure Vercel / Netlify / GitHub Pages actually rebuilt and deployed (check its
+   Deployments page).
+4. **Reload the app:** on the phone or PC, close it fully and open it again. On a computer, reload with Ctrl+Shift+R.
+   The installed app updates itself on the next launch.
+5. **Run the SQL once:** run `supabase/upgrade_014_offline_inapp_users.sql`. Until you do, Add teacher still works
+   (through `auth.signUp` with a separate temporary client, so you stay signed in), and editing and deleting update
+   the tables directly. Changing a login ID or password needs the SQL. Also, without it, a new login can only sign in
+   after its email is confirmed when **Confirm email** is switched on in Supabase Auth; the SQL creates confirmed
+   logins.
+
 ### Upgrade 014 — Works offline (PWA) + accounts managed in the app
 
 **Install it like an app.**

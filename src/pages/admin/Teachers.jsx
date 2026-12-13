@@ -66,7 +66,7 @@ export function Teachers() {
                 </div>
               </div>
               <div className="flex gap-2 mt-auto pt-1">
-                <Btn kind="ghost" c="flex-1 !min-h-[40px]" on={() => setForm(u)}><Icon n="edit" s={15} />{t('edit')}</Btn>
+                <button type="button" onClick={() => setForm(u)} aria-label={`${t('edit')} — ${u.full_name || loginLabel(u.email)}`} className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl ring-1 ring-slate-200 bg-white min-h-[40px] text-sm font-semibold text-navy-700 hover:bg-slate-50"><Icon n="edit" s={15} />{t('edit')}</button>
                 <button onClick={() => remove(u)} className="rounded-xl min-h-[40px] px-3 text-sm font-semibold inline-flex items-center gap-1.5 ring-1 ring-slate-200 text-rose-600 hover:bg-rose-50" aria-label={`${t('delete_teacher')} — ${u.full_name || loginLabel(u.email)}`} title={t('delete_teacher')}>
                   <Icon n="trash" s={15} />
                 </button>

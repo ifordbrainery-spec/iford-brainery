@@ -207,6 +207,8 @@ export const T = {
   ue_last_admin: ["കുറഞ്ഞത് ഒരു അഡ്മിൻ വേണം", "Keep at least one admin"],
   ue_not_allowed: ["അക്കൗണ്ടുകൾ അഡ്മിന് മാത്രമേ മാറ്റാനാകൂ", "Only an admin can manage accounts"],
   ue_bad_role: ["റോൾ ശരിയല്ല", "Invalid role"],
+  ue_needs_014: ["ലോഗിൻ ഐഡി / പാസ്‌വേഡ് മാറ്റാൻ Supabase-ൽ upgrade_014 SQL ഒരിക്കൽ റൺ ചെയ്യുക", "To change a login ID or password, run upgrade_014 SQL once in Supabase"],
+  app_version: ["പതിപ്പ്", "Version"],
   ue_run_014: ["Supabase-ൽ supabase/upgrade_014_offline_inapp_users.sql ഒരിക്കൽ റൺ ചെയ്യുക", "Run supabase/upgrade_014_offline_inapp_users.sql once in Supabase"],
   act_USER_SAVE: ["അക്കൗണ്ട് സേവ്", "Account saved"],
   act_USER_DEL: ["അക്കൗണ്ട് ഒഴിവാക്കൽ", "Account deleted"],

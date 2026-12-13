@@ -9,6 +9,7 @@ import { DataService } from '../services/dataService.js';
 import { supabase } from '../services/supabaseClient.js';
 import { checkOfflineLogin, isNetworkError, rememberLogin } from '../services/offline.js';
 import { loginEmail } from '../services/usersService.js';
+import { APP_VERSION, BUILD_NOTE } from '../version.js';
 import { FestScoreboard } from './fest/FestScoreboard.jsx';
 
 // Shown in Supabase mode when nobody is signed in. Accounts are made by the admin inside the app
@@ -86,6 +87,7 @@ export function Login({ lang, setLang, onOfflineLogin }) {
         <button onClick={() => { setApply(!apply); setShowFest(false); }} className="mt-5 w-full inline-flex items-center justify-center gap-2 rounded-xl bg-white/10 text-white font-semibold min-h-[48px] hover:bg-white/15">
           <Icon n="userPlus" s={18} />{t('n_apply')}
         </button>
+        <p className="mt-6 text-center text-[11px] text-navy-200" data-version={APP_VERSION}>{t('app_version')} {APP_VERSION} · {BUILD_NOTE}</p>
       </div>
       {showFest && festLive && <PublicFest lang={lang} settings={pub.settings} />}
       {apply && ready && (

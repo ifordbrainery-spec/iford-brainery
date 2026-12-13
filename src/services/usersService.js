@@ -4,7 +4,7 @@
 //  • Supabase mode: logins are Supabase Auth users, details live in the `profiles` table (shown as the
 //                   `app_users` view). The admin adds, edits and removes accounts right in the app through
 //                   two database functions — admin_save_user() and admin_delete_user() from
-//                   supabase/upgrade_014_offline_inapp_users.sql. No Edge Function, nothing to deploy, and
+//                   supabase/upgrade_014_offline_inapp_users.sql. Nothing to deploy, and
 //                   the database itself checks that the caller is an admin.
 //                   Works offline too: the change is saved on this device and sent when the internet is back.
 import { supabase } from './supabaseClient.js';
@@ -47,7 +47,7 @@ const fromInput = (u, id, oldEmail) => ({
 // a clear message for what the database refused
 export function userError(e, t) {
   const m = String(e?.message || e || '');
-  const k = (m.match(/^(LOGIN_TAKEN|SHORT_PASSWORD|BAD_LOGIN|BAD_PHONE|OWN_ROLE|OWN_ACCOUNT|LAST_ADMIN|NOT_ALLOWED|BAD_ROLE)/) || [])[1];
+  const k = (m.match(/^(LOGIN_TAKEN|SHORT_PASSWORD|BAD_LOGIN|BAD_PHONE|OWN_ROLE|OWN_ACCOUNT|LAST_ADMIN|NOT_ALLOWED|BAD_ROLE|NEEDS_014)/) || [])[1];
   if (k && t) return t('ue_' + k.toLowerCase());
   if (/admin_save_user|admin_delete_user|could not find the function/i.test(m) && t) return t('ue_run_014');
   return m;

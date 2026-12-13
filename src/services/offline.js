@@ -54,7 +54,7 @@ export function isNetworkError(e) {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return true;
   const m = String(e.message || e.details || e.error_description || e || '');
   return e.name === 'TypeError' || e.name === 'AbortError' || e.name === 'AuthRetryableFetchError' || e.status === 0
-    || /failed to fetch|networkerror|network request failed|load failed|fetch failed|timed? ?out|aborted|offline|ERR_INTERNET|ECONN|ENOTFOUND/i.test(m);
+    || /failed to fetch|networkerror|network request failed|^load failed|fetch failed|\btimed out\b|\baborted\b|ERR_INTERNET|ERR_NETWORK|ECONNRESET|ECONNREFUSED|ENOTFOUND/i.test(m);
 }
 // the same change sent twice (sent before the connection dropped): already saved, not an error
 export const isDuplicate = (e) => e?.code === '23505' || /duplicate key/i.test(String(e?.message || ''));

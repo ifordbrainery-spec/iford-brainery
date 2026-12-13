@@ -23,6 +23,16 @@ export const supabase = url && anonKey
   })
   : null;
 
+// A separate client that never stores a session: used to create a new login with signUp() without
+// signing the admin out (only when the database functions of upgrade 014 aren't installed yet).
+export function makeTempClient() {
+  if (!url || !anonKey) return null;
+  return createClient(url, anonKey, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: 'mhib-temp-signup' },
+    global: { fetch: fetchWithTimeout },
+  });
+}
+
 // The session saved on this device by Supabase Auth (localStorage "sb-<project>-auth-token").
 // Used when the server can't be reached: the app opens with it instead of showing the login screen.
 export function storedSession() {

@@ -36,6 +36,7 @@ import { DataService } from './services/dataService.js';
 import { forgetStoredSession, storedSession, supabase } from './services/supabaseClient.js';
 import { getStatus, isNetworkError, kv, loadQueue, queued, setActor, setStatus } from './services/offline.js';
 import { SyncStatus } from './components/SyncStatus.jsx';
+import { APP_VERSION, BUILD_NOTE } from './version.js';
 import { prepareAction, reducer } from './store/reducer.js';
 import { attPct, buildDays } from './store/selectors.js';
 import { isHoliday } from './lib/utils.js';
@@ -413,6 +414,7 @@ function Shell({ initial, fresh, onWrite, onSynced, session, lang, setLang, fixe
             {REMOTE ? <div className="font-semibold">{t('connected')} · {t('offline_ready')}</div> : (
               <><div className="font-semibold">{t('sample')}</div>{resetBtn('mt-2 inline-flex items-center gap-1.5 font-semibold text-navy-600 hover:underline min-h-[32px]')}</>
             )}
+            <div className="mt-1 text-[11px] text-navy-500" data-version={APP_VERSION}>{t('app_version')} {APP_VERSION} · {BUILD_NOTE}</div>
           </div>
         </aside>
 
@@ -443,6 +445,7 @@ function Shell({ initial, fresh, onWrite, onSynced, session, lang, setLang, fixe
               <span>{t('sample')}</span>{resetBtn('inline-flex items-center gap-1.5 font-semibold text-navy-600 min-h-[36px]')}
             </div>
           )}
+          <div className="lg:hidden mt-6 text-[11px] text-slate-400 text-center">{t('app_version')} {APP_VERSION} · {BUILD_NOTE}</div>
         </main>
       </div>
 

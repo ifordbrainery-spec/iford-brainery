@@ -16,7 +16,7 @@
 // offline queue on this device (src/services/offline.js) and the screen keeps it. flush() sends the queue
 // in the original order when the connection is back. While anything is waiting, new changes join the
 // queue too, so they always reach the database in the order they were made.
-import { storedSession, supabase } from './supabaseClient.js';
+import { makeTempClient, storedSession, supabase } from './supabaseClient.js';
 import { dropFirst, enqueue, getStatus, isDuplicate, isNetworkError, kv, loadQueue, queued, setStatus } from './offline.js';
 import { makeSeed } from '../data/sampleData.js';
 
@@ -288,6 +288,32 @@ const SupabaseService = {
   flush,
 };
 
+// the database function isn't installed (supabase/upgrade_014_offline_inapp_users.sql not run yet)
+const fnMissing = (e) => e?.code === 'PGRST202' || e?.code === '42883' || /could not find the function|function .* does not exist/i.test(String(e?.message || ''));
+
+/* Accounts before upgrade 014 is run — still nothing to deploy:
+   • new account: a separate temporary client (no saved session, so the admin stays signed in) creates the login
+     with auth.signUp(), then the details go straight into the profiles table (admins may write it: RLS);
+   • edit: the profiles row is updated directly (a new login ID or password needs upgrade 014);
+   • delete: the profiles row is removed — the login then has no role and sees nothing.
+   With "Confirm email" switched on in Supabase Auth, a new login works only after confirmation — run upgrade 014
+   to avoid that (it creates confirmed logins and also changes login IDs and passwords). */
+async function saveUserWithoutSql(a) {
+  const u = a.u;
+  const row = { full_name: u.full_name || null, phone: u.phone || null, role: u.role, student_ids: u.student_ids || [], assigned_classes: u.assigned_classes || [], assigned_subjects: u.assigned_subjects || [] };
+  const { data: existing } = await supabase.from('profiles').select('id, email').eq('id', u.id).maybeSingle();
+  if (existing) {
+    if ((u.login && u.login !== existing.email) || a.password) throw new Error('NEEDS_014: changing a login ID or password needs supabase/upgrade_014_offline_inapp_users.sql');
+    return must(await supabase.from('profiles').update(row).eq('id', u.id).select('id'));
+  }
+  const temp = makeTempClient();
+  const { data, error } = await temp.auth.signUp({ email: u.login, password: a.password, options: { data: { full_name: u.full_name || null } } });
+  if (error) throw (/registered|exists/i.test(error.message) ? new Error('LOGIN_TAKEN: ' + u.login) : error);
+  if (!data?.user?.id || (Array.isArray(data.user.identities) && !data.user.identities.length)) throw new Error('LOGIN_TAKEN: ' + u.login);
+  try { await temp.auth.signOut({ scope: 'local' }); } catch (e) { /* nothing stored */ }
+  return must(await supabase.from('profiles').upsert({ id: data.user.id, email: u.login, ...row }).select('id'));
+}
+
 // "MH/OFF/LQ3K9" — receipt number given while offline (the receipt can be edited later)
 const offlineReceiptNo = () => 'MH/OFF/' + Date.now().toString(36).toUpperCase().slice(-6);
 
@@ -359,18 +385,20 @@ async function writeAction(a) {
       if (a.val === '' || a.val == null) return check(await db.from('marks').delete().match(k));
       return check(await db.from('marks').upsert({ ...k, marks: a.val }));
     }
-    // ── accounts (Users & logins, Teachers): database functions of supabase/upgrade_014 — no Edge Function ──
+    // ── accounts (Users & logins, Teachers): database functions of supabase/upgrade_014 ──
     case 'USER_SAVE': {
       const u = a.u;
       const { error } = await db.rpc('admin_save_user', {
         p_id: u.id, p_login: u.login, p_password: a.password || null, p_role: u.role, p_full_name: u.full_name || null,
         p_phone: u.phone || null, p_student_ids: u.student_ids || [], p_classes: u.assigned_classes || [], p_subjects: u.assigned_subjects || [],
       });
+      if (error && fnMissing(error)) return saveUserWithoutSql(a); // upgrade 014 not run yet
       if (error) throw error;
       return undefined;
     }
     case 'USER_DEL': {
       const { error } = await db.rpc('admin_delete_user', { p_id: a.id });
+      if (error && fnMissing(error)) return must(await db.from('profiles').delete().eq('id', a.id).select('id')); // no role = no access
       if (error) throw error;
       return undefined;
     }

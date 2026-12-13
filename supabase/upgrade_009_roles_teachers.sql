@@ -9,7 +9,6 @@
 --
 -- Run once in Supabase → SQL Editor. Safe to run again. Works whether or not you ran upgrade 008
 -- (it replaces 008: its "subjects" column is renamed to "assigned_subjects").
--- Then redeploy the Edge Function:  supabase functions deploy admin-users
 
 begin;
 

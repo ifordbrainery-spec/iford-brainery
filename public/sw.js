@@ -8,9 +8,10 @@
 //    Data is NOT cached here: the app keeps its own offline copy and sync queue (src/services/offline.js),
 //    and requests to Supabase always go to the network.
 // 2. System notifications: tapping one focuses (or opens) the app.
-const SHELL = 'mhib-shell-v3';
-const ASSETS = 'mhib-assets-v3';
-const RUNTIME = 'mhib-runtime-v3';
+// app build 3.1.0 — a changed file makes every installed copy update itself
+const SHELL = 'mhib-shell-v4';
+const ASSETS = 'mhib-assets-v4';
+const RUNTIME = 'mhib-runtime-v4';
 const KEEP = [SHELL, ASSETS, RUNTIME];
 const scope = new URL(self.registration.scope);
 const u = (p) => new URL(p, scope).href;
