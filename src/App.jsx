@@ -180,6 +180,12 @@ function Shell({ initial, lang, setLang, fixedRole, profile, onSignOut }) {
     if (input.type === 'RESET' && REMOTE) return null;
     let a = prepareAction(stateRef.current, input);
     try {
+      if (a.type === 'FEE_PAY_BULK') { // one receipt number per student, in order
+        const st0 = stateRef.current;
+        const pays = [];
+        for (let i = 0; i < a.pays.length; i++) pays.push({ ...a.pays[i], no: a.pays[i].no || await DataService.nextReceiptNo({ ...st0, seq: st0.seq + i }) });
+        a = { ...a, pays };
+      }
       if (a.type === 'FEE_PAY_SAVE' && !a.p.no && !(stateRef.current.feePays || []).some((p) => p.id === a.p.id)) a = { ...a, p: { ...a.p, no: await DataService.nextReceiptNo(stateRef.current) } };
       rawDispatch(a);
       await DataService.apply(a);

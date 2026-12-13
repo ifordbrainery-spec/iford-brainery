@@ -202,6 +202,28 @@ New tables: `exams`, `exam_subjects`, `timetable`. New columns: `posts.link` and
 New settings: `academic_year`, `attendance_mode`, `periods`. Attendance now allows period 0 (the whole
 day) and status `E` (leave), and `marks.exam_id` now references `exams`.
 
+### Upgrade 014 — Fees: Full Paid, multi-select and Mark All Paid (no database change)
+
+Both the **Academic Fee** and the **SPARENZA Fest Fund** tab offer three ways to record payments. Each
+tab only ever writes to its own account (`fee_payments` or `fest_fund_payments`); the two never mix.
+
+1. **One student**
+   - **+ Add payment** takes any amount: part, the full ₹5,000, or extra above the target. Quick buttons fill in "Balance" or "Full".
+   - Every payment has Date, Method (Cash / UPI / Bank / Cheque / Other), **Receipt no.** (empty = the next number) and Remarks.
+   - **✓ Full Paid** on every unpaid or part-paid row records exactly the remaining balance (up to the target) in one click.
+2. **Selected students:** tick the rows (or **Select all** in the list header). The action bar shows
+   **Mark Selected Full Paid (X students)**; confirm the date and method.
+3. **Mark All Paid** (toolbar) covers everyone in the current class filter (All / Class 7 / Class 9 …).
+   The confirmation shows how many students still owe and the total.
+
+Bulk payments only pay each student's remaining balance, so students who are already fully paid are
+skipped and nothing is ever paid twice. Every payment, single or bulk, gets its own receipt number and can
+be edited or deleted in that student's Payments list; Paid, Balance and Extra update at once.
+
+**Do it straight in Supabase:** `supabase/snippets/mark_all_academic_fee_paid.sql` marks every student's
+Academic Fee fully paid. It previews first, pays only the remaining balance, skips anyone already paid,
+and adds nothing if run again. The SPARENZA Fest Fund is not touched.
+
 ### Upgrade 013 — Edit & delete everywhere, minus points, Academic Fee + SPARENZA Fest Fund
 
 **Points & ranking**
@@ -494,6 +516,7 @@ supabase/upgrade_010_delete_students_classes.sql   delete a student / an unused 
 supabase/upgrade_011_exam_streams.sql              Kitab Exam / School Exam categories and types
 supabase/upgrade_012_working_week.sql              Saturday–Thursday week (Friday holiday), teacher names for the timetable
 supabase/upgrade_013_edit_delete_everywhere.sql    edit & delete everywhere, Academic Fee + SPARENZA Fest Fund, GRANTs
+supabase/snippets/mark_all_academic_fee_paid.sql  optional: mark every student's Academic Fee fully paid (balance only)
 supabase/functions/admin-users/   Edge Function: create login, reset password, remove login
 scripts/seed.mjs          loads the sample data into Supabase
 ```

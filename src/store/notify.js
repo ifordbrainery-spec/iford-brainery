@@ -56,6 +56,7 @@ export function notifyFor(prev, s, a) {
     case 'ATT_CLEAR': return s.students.filter((x) => x.cls === a.cls).reduce((acc, st) => attendanceNotif(acc, st.id, a.cls, a.date), s);
     case 'MARK_CLEAR': return removeNotif(s, `mk|${a.sid}|${a.exam}`);
     case 'FEE_PAY_SAVE': return feePayNotif(s, a.p);
+    case 'FEE_PAY_BULK': return a.pays.reduce((acc, p) => feePayNotif(acc, p), s);
     case 'FEE_PAY_DEL': return removeNotif(s, 'fe|' + a.id);
     case 'REMARK': case 'REMARK_SAVE': return remarkNotif(s, s.remarks.find((r) => r.id === a.r.id) || a.r);
     case 'REMARK_DEL': return removeNotif(s, 'rm|' + a.id);

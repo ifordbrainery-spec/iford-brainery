@@ -279,6 +279,12 @@ async function writeAction(a) {
       if (a.val === '' || a.val == null) return check(await db.from('marks').delete().match(k));
       return check(await db.from('marks').upsert({ ...k, marks: a.val }));
     }
+    case 'FEE_PAY_BULK': { // only this account's table (Academic Fee or SPARENZA Fest Fund), 500 rows per request
+      const tbl = FEE_TABLE[a.kind];
+      if (a.pays.some((p) => p.kind !== a.kind)) throw new Error('Mixed fee accounts in one bulk payment');
+      for (let i = 0; i < a.pays.length; i += 500) must(await db.from(tbl).insert(a.pays.slice(i, i + 500).map(feePayRow)).select('id'));
+      return undefined;
+    }
     case 'FEE_PAY_SAVE': // add or edit one installment
       return must(await db.from(FEE_TABLE[a.p.kind]).upsert(feePayRow(a.p)).select('id'));
     case 'FEE_PAY_DEL':

@@ -60,7 +60,7 @@ export function PayForm({ s, kind, p, onClose, onSaved }) {
   const acc = accountOf(state, s, kind);
   const [f, setF] = useState({
     amount: p ? String(p.amount) : String(acc.dueNow || acc.balance || ''),
-    date: p?.date || TODAY, mode: p?.mode || 'cash', remarks: p?.remarks || '',
+    date: p?.date || TODAY, mode: p?.mode || 'cash', remarks: p?.remarks || '', no: p?.no || '',
   });
   const [err, setErr] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -71,7 +71,7 @@ export function PayForm({ s, kind, p, onClose, onSaved }) {
     if (!amount || amount < 1 || amount > 1000000) { setErr(t('amount_err')); return; }
     if (!f.date || f.date > TODAY) { setErr(t('date_err')); return; }
     setBusy(true);
-    const rec = { ...(p || {}), id: p?.id || 'fp' + uid() + uid(), kind, sid: s.id, amount, date: f.date, mode: f.mode, remarks: f.remarks.trim() || null, year: p?.year || academicYear(), by: p ? p.by : me || null };
+    const rec = { ...(p || {}), id: p?.id || 'fp' + uid() + uid(), kind, sid: s.id, amount, date: f.date, mode: f.mode, remarks: f.remarks.trim() || null, no: f.no.trim() || p?.no || null, year: p?.year || academicYear(), by: p ? p.by : me || null };
     const done = await dispatch({ type: 'FEE_PAY_SAVE', p: rec });
     setBusy(false);
     if (done) { toast(p ? t('saved') : t('pay_added')); (onSaved || onClose)(done.p); }
@@ -87,12 +87,20 @@ export function PayForm({ s, kind, p, onClose, onSaved }) {
               <input inputMode="numeric" className="fld pl-7" value={f.amount} onChange={(e) => set('amount', e.target.value.replace(/\D/g, ''))} aria-label={t('amount')} autoFocus />
             </span>
           </Field>
+          <div className="sm:col-span-2 -mt-1 flex flex-wrap gap-1.5">
+            {[[t('fee_balance'), acc.balance + (p ? +p.amount : 0)], [t('fee_full'), acc.target]].filter(([, v]) => v > 0).map(([k, v]) => (
+              <button key={k} type="button" onClick={() => set('amount', String(v))} className="rounded-lg bg-slate-100 hover:bg-navy-50 px-2.5 min-h-[32px] text-xs font-semibold text-navy-700">{k} {money(v)}</button>
+            ))}
+          </div>
           <Field label={t('date')} err={err === t('date_err') ? err : null}>
             <input type="date" className="fld" value={f.date} max={TODAY} onChange={(e) => set('date', e.target.value)} aria-label={t('date')} />
           </Field>
         </div>
         <Field label={t('pay_method')}>
           <Seg val={f.mode} on={(v) => set('mode', v)} opts={PAY_MODES.map((m) => [m, modeName(m, t)])} />
+        </Field>
+        <Field label={t('receipt_no')}>
+          <input className="fld" value={f.no} onChange={(e) => set('no', e.target.value)} maxLength={40} placeholder={t('receipt_auto')} aria-label={t('receipt_no')} />
         </Field>
         <Field label={t('pay_remarks')}>
           <input className="fld" value={f.remarks} onChange={(e) => set('remarks', e.target.value)} maxLength={160} placeholder={t('remarks_ph')} aria-label={t('pay_remarks')} />

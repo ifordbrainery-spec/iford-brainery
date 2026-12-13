@@ -60,6 +60,8 @@ function baseReducer(s, a) {
       const isNew = !list.some((p) => p.id === a.p.id);
       return { ...s, seq: isNew ? s.seq + 1 : s.seq, feePays: isNew ? [a.p, ...list] : list.map((p) => (p.id === a.p.id ? a.p : p)) };
     }
+    case "FEE_PAY_BULK": // several students at once (Full Paid for selected / all) — one installment each
+      return { ...s, seq: s.seq + a.pays.length, feePays: [...a.pays, ...(s.feePays || [])] };
     case "FEE_PAY_DEL":
       return { ...s, feePays: (s.feePays || []).filter((p) => p.id !== a.id) };
     case "FEE_TARGET_SAVE": { // the student's own target / plan; amount null → back to the default
