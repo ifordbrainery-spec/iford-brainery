@@ -41,41 +41,22 @@ the current browser, with the `Admin/Teacher | Parent | Student` switcher in the
    ```
 4. Optional — load the sample data: `npm run seed` (`npm run seed -- --force` replaces existing rows).
    Skip this and add real students instead when going live.
-5. Create the **first admin** in **Authentication → Users → Add user** (email + password) and give it a role
-   with SQL. Later accounts can be added from the app (step 6); the SQL below also works for any role:
+5. Create the **first admin** — one line in the SQL Editor (put your own login, password and name):
    ```sql
-   -- office admin (everything, including teachers, user roles and settings)
-   insert into profiles (id, role, full_name, email)
-   select id, 'admin', 'Office', email from auth.users where email = 'office@example.com';
-
-   -- teacher (attendance, marks, fees, homework, admissions)
-   insert into profiles (id, role, full_name)
-   select id, 'teacher', 'Rasheed Master' from auth.users where email = 'rasheed@example.com';
-
-   -- parent of one or more children (student ids from the students table)
-   insert into profiles (id, role, student_ids, full_name)
-   select id, 'parent', array['s3'], 'Ashraf' from auth.users where email = 'parent@example.com';
-
-   -- student
-   insert into profiles (id, role, student_ids)
-   select id, 'student', array['s3'] from auth.users where email = 'student@example.com';
+   select public.admin_save_user(null, 'office@yourschool.com', 'YourStrongPassword', 'admin', 'Office Admin');
    ```
-6. Deploy the user-management function (lets admins create logins from inside the app):
-   ```bash
-   npx supabase login
-   npx supabase link --project-ref <your-project-ref>
-   npx supabase functions deploy admin-users
-   ```
-   (Or Dashboard → **Edge Functions → Deploy a new function**, name it `admin-users`, paste
-   `supabase/functions/admin-users/index.ts`.) Supabase supplies its keys automatically.
+   (Already have an admin login from before? Nothing to do — it keeps working.)
+6. Everyone else — teachers, parents, students, more admins — is added **inside the app** (Teachers,
+   Users & logins). No Supabase dashboard, no Edge Function, nothing to deploy.
 7. Restart `npm run dev`. The app now shows a sign-in screen; the 2027 admission form is open to
    everyone from that screen without logging in.
 
 ### Users & logins page (admins)
 
-After the first admin exists (step 5), everything else is done in the app under **Users & logins**:
-add a teacher/parent/student with a generated temporary password, link parents to one or more
-children, change roles, reset passwords, remove access. After creating an account the app shows the
+After the first admin exists (step 5), everything else is done in the app under **Users & logins**
+(and **Teachers**): add an admin / teacher / parent / student with full name, phone, **login ID**
+(a simple ID like `rasheed` or an email), password, role, assigned classes & subjects (teachers) and
+linked children (parents, students); edit any of these later, reset passwords, delete accounts. After creating an account the app shows the
 login details with **Copy** and **WhatsApp** buttons. Every user can change their own password with
 the key button in the header.
 
@@ -202,7 +183,49 @@ New tables: `exams`, `exam_subjects`, `timetable`. New columns: `posts.link` and
 New settings: `academic_year`, `attendance_mode`, `periods`. Attendance now allows period 0 (the whole
 day) and status `E` (leave), and `marks.exam_id` now references `exams`.
 
-### Upgrade 014 — Fees: Full Paid, multi-select and Mark All Paid (no database change)
+### Upgrade 014 — Works offline (PWA) + accounts managed in the app
+
+**Install it like an app.**
+- **Android (Chrome):** menu ⋮ → *Install app* / *Add to Home screen*.
+- **iPhone (Safari):** Share → *Add to Home Screen*.
+- **Windows / Mac (Chrome or Edge):** the install icon in the address bar.
+
+Open it once with internet; after that it opens and runs **without internet**.
+
+**What works offline** (admin and teachers): everything on screen can be viewed, and you can:
+- mark and edit attendance;
+- add, deduct, edit and delete points;
+- record, edit and delete Academic Fee and SPARENZA Fest Fund payments (Full Paid, selected, Mark All Paid too);
+- add, edit and delete students, teachers and other accounts;
+- edit marks, exams, timetable, homework & notices, the fest, admissions and settings.
+
+**How it works**
+- **The app itself:** `public/sw.js` keeps the app's own files (page, JavaScript, styles, icons, fonts, student photos) on the device.
+- **The data:** all data is kept on the device in IndexedDB (localStorage if IndexedDB isn't available). The app opens from that copy at once and refreshes from Supabase in the background.
+- **Changes made offline:** each change is saved on the device straight away and added to the **offline sync queue**.
+  - The queue is sent to Supabase **in the original order** as soon as the internet is back: automatically, or with **Sync Now**.
+  - A change the database refuses (for example, a teacher editing a class that isn't theirs) is listed in red, and the screen reloads what is really saved.
+- **Header status:**
+  - **Online • Synced** (green)
+  - **Offline • 3 changes saved locally** (amber)
+  - **Syncing…** (blue)
+- **Staying signed in:** the login is kept on the device, so opening the app offline never logs anyone out.
+  - Someone who signed in on this device before can also **sign in while offline**. The password is checked against a salted hash stored on the device; the password itself is never stored.
+  - Their changes are sent after they sign in once more with internet; the header asks for it.
+- **Receipts:** a receipt made offline gets a temporary number (`MH/OFF/…`), which can be edited later.
+
+**Accounts without Supabase setup.**
+- **Teachers** and **Users & logins** let the admin add, edit (name, phone, login ID, password, role, classes, subjects, children) and delete any account. This works online and offline.
+- It runs through two database functions, `admin_save_user()` and `admin_delete_user()`. The **Edge Function is gone**: the app never calls one, so "Failed to send a request to the Edge Function" can't happen.
+- Logins are still Supabase Auth users (passwords stored only as bcrypt hashes), so every row-level security rule keeps working.
+- The `app_users` view lists every account for browsing in Supabase.
+
+**Existing database?** Run `supabase/upgrade_014_offline_inapp_users.sql` once. It is safe to run twice.
+- Your existing logins, including your admin, keep working.
+- If you deployed the `admin-users` Edge Function before, you can delete it in the Supabase dashboard; nothing uses it any more.
+- A fresh `schema.sql` already includes this as section 17.
+
+### Upgrade 014b — Fees: Full Paid, multi-select and Mark All Paid (no database change)
 
 Both the **Academic Fee** and the **SPARENZA Fest Fund** tab offer three ways to record payments. Each
 tab only ever writes to its own account (`fee_payments` or `fest_fund_payments`); the two never mix.
@@ -368,8 +391,7 @@ The Points & ranking page counts activity points, not exam marks, so it is uncha
 1. Run `supabase/upgrade_009_roles_teachers.sql` once. It is safe to run twice, and it replaces upgrade 008 (if you ran 008, its `subjects` column becomes `assigned_subjects`).
    - Committee logins become *parent* accounts with no children, so they see nothing. Remove them or give them a role in Users & logins.
    - The old committee members table is hidden from the public but kept. To delete it, run `drop table public.committee;` separately.
-2. Redeploy the Edge Function: `supabase functions deploy admin-users`.
-3. A fresh `schema.sql` already includes all of this.
+2. A fresh `schema.sql` already includes all of this. (Accounts are managed in the app since upgrade 014 — no Edge Function.)
 
 ### App icon & branding
 
@@ -487,7 +509,8 @@ src/
   services/
     supabaseClient.js     creates the client from .env
     dataService.js        ← the only place that reads/writes school data (local or Supabase)
-    usersService.js       logins & roles (profiles table + admin-users Edge Function)
+    usersService.js       accounts: profiles table + admin_save_user / admin_delete_user (no Edge Function)
+    offline.js            offline copy (IndexedDB), sync queue, sync status, offline login check
   store/
     reducer.js            all state changes (one action type per user action)
     selectors.js          grades, ranks, fee status, averages, points totals & ranking
@@ -511,13 +534,14 @@ supabase/schema.sql       database, security rules, receipt numbers, photo bucke
 supabase/upgrade_005_academic_suite.sql   upgrade for an existing database
 supabase/upgrade_006_sparenza_fest.sql    SPARENZA fest module (after upgrade 004)
 supabase/upgrade_007_class_periods.sql    class-wise period timings, 12 periods (after upgrade 005)
-supabase/upgrade_009_roles_teachers.sql   4 roles (committee removed), teachers' classes & subjects (+ redeploy admin-users)
+supabase/upgrade_009_roles_teachers.sql   4 roles (committee removed), teachers' classes & subjects
 supabase/upgrade_010_delete_students_classes.sql   delete a student / an unused class safely
 supabase/upgrade_011_exam_streams.sql              Kitab Exam / School Exam categories and types
 supabase/upgrade_012_working_week.sql              Saturday–Thursday week (Friday holiday), teacher names for the timetable
 supabase/upgrade_013_edit_delete_everywhere.sql    edit & delete everywhere, Academic Fee + SPARENZA Fest Fund, GRANTs
 supabase/snippets/mark_all_academic_fee_paid.sql  optional: mark every student's Academic Fee fully paid (balance only)
-supabase/functions/admin-users/   Edge Function: create login, reset password, remove login
+supabase/upgrade_014_offline_inapp_users.sql      accounts managed in the app (no Edge Function), app_users view, GRANTs
+public/sw.js              service worker: the installed app opens and runs without internet
 scripts/seed.mjs          loads the sample data into Supabase
 ```
 

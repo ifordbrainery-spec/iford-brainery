@@ -7,12 +7,16 @@ import { Ctx } from '../context.js';
 import { makeT, makeTx } from '../lib/i18n.js';
 import { DataService } from '../services/dataService.js';
 import { supabase } from '../services/supabaseClient.js';
+import { checkOfflineLogin, isNetworkError, rememberLogin } from '../services/offline.js';
+import { loginEmail } from '../services/usersService.js';
 import { FestScoreboard } from './fest/FestScoreboard.jsx';
 
-// Shown in Supabase mode when nobody is signed in. Accounts are created by the
-// admin in the Supabase dashboard (Authentication → Users) and linked to a role
-// in the `profiles` table — see README.md.
-export function Login({ lang, setLang }) {
+// Shown in Supabase mode when nobody is signed in. Accounts are made by the admin inside the app
+// (Teachers, Users & logins). Sign in with a login ID ("rasheed") or an email address.
+// Offline: someone who signed in on this device before can sign in again without internet — the password is
+// checked against a salted hash kept on this device (src/services/offline.js), and the app opens with the data
+// saved here. Changes are sent once they sign in online again.
+export function Login({ lang, setLang, onOfflineLogin }) {
   const t = makeT(lang);
   const [email, setEmail] = useState('');
   const [pw, setPw] = useState('');
@@ -30,9 +34,24 @@ export function Login({ lang, setLang }) {
   const submit = async (e) => {
     e.preventDefault();
     setBusy(true); setErr('');
-    const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password: pw });
+    const login = loginEmail(email);
+    let netErr = typeof navigator !== 'undefined' && navigator.onLine === false;
+    if (!netErr) {
+      try {
+        const { data, error } = await supabase.auth.signInWithPassword({ email: login, password: pw });
+        if (!error) { if (data?.user) rememberLogin(login, pw, data.user); setBusy(false); return; }
+        netErr = isNetworkError(error);
+      } catch (x) { netErr = isNetworkError(x); }
+    }
+    if (netErr) { // no internet: was this person signed in on this device before?
+      const u = await checkOfflineLogin(login, pw);
+      setBusy(false);
+      if (u) { onOfflineLogin?.(u); return; }
+      setErr(u === false ? t('signin_err') : t('offline_no_login'));
+      return;
+    }
     setBusy(false);
-    if (error) setErr(t('signin_err'));
+    setErr(t('signin_err'));
   };
 
   // Public admission form: writes straight to the `applicants` table (allowed for anonymous users by RLS).
@@ -54,7 +73,7 @@ export function Login({ lang, setLang }) {
         <Card c="p-6">
           <h2 className="font-bold text-navy-900 mb-4">{t('login_t')}</h2>
           <form onSubmit={submit} className="space-y-3.5">
-            <Field label={t('email')}><input type="email" autoComplete="email" className="fld" value={email} onChange={(e) => setEmail(e.target.value)} required /></Field>
+            <Field label={t('login_id_or_email')}><input type="text" autoComplete="username" autoCapitalize="none" spellCheck={false} className="fld" value={email} onChange={(e) => setEmail(e.target.value)} required aria-label={t('login_id_or_email')} /></Field>
             <Field label={t('password')} err={err || null}><input type="password" autoComplete="current-password" className="fld" value={pw} onChange={(e) => setPw(e.target.value)} required /></Field>
             <Btn type="submit" c="w-full" disabled={busy}>{t('sign_in')}</Btn>
           </form>

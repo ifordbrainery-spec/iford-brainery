@@ -10,7 +10,14 @@
 //   nextReceiptNo(state)   → next fee receipt number
 //   subscribe(fn, {family}) → live updates (Supabase Realtime); returns unsubscribe
 //   leaderboard(from, to)  → points totals for all students (Supabase, parents/students)
-import { supabase } from './supabaseClient.js';
+//   flush()                → send the offline queue to Supabase (Supabase mode)
+//
+// Offline (Supabase mode): a change that can't reach the server — no internet, timeout — is kept in the
+// offline queue on this device (src/services/offline.js) and the screen keeps it. flush() sends the queue
+// in the original order when the connection is back. While anything is waiting, new changes join the
+// queue too, so they always reach the database in the order they were made.
+import { storedSession, supabase } from './supabaseClient.js';
+import { dropFirst, enqueue, getStatus, isDuplicate, isNetworkError, kv, loadQueue, queued, setStatus } from './offline.js';
 import { makeSeed } from '../data/sampleData.js';
 
 const KEY = 'mhib-proto-v12';
@@ -31,6 +38,7 @@ const LocalService = {
     try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* ignore */ }
   },
   async apply() {},
+  async flush() { return { done: 0, failed: [] }; },
   async nextReceiptNo(state) {
     return `MH/26-27/${String(state.seq + 1).padStart(4, '0')}`;
   },
@@ -221,7 +229,9 @@ const SupabaseService = {
   },
 
   async leaderboard(from, to) {
-    const { data, error } = await supabase.rpc('points_leaderboard', { p_from: from, p_to: to });
+    let { data, error } = await supabase.rpc('points_leaderboard', { p_from: from, p_to: to });
+    if (error && isNetworkError(error)) { data = await kv.get(`lb:${from}|${to}`); error = data ? null : error; } // offline: last copy
+    else if (!error) kv.set(`lb:${from}|${to}`, data);
     if (error) throw error;
     return data.map((r) => ({ s: { id: r.student_id, cls: r.class, roll: r.roll, name: r.name, photo: r.photo }, total: r.total, plus: r.plus, minus: r.minus }));
   },
@@ -245,17 +255,87 @@ const SupabaseService = {
 
   async nextReceiptNo() {
     const { data, error } = await supabase.rpc('next_receipt_no');
+    if (error && isNetworkError(error)) return offlineReceiptNo(); // offline: a temporary number, editable later
     if (error) throw error;
     return data;
   },
 
   // Writes run one after another, so fast edits (e.g. typing "4" then "41") land in order.
+  // No internet → the change goes to the offline queue (resolves with { queued: true }).
   apply(a) {
-    const run = writeQueue.then(() => writeAction(a));
+    const run = writeQueue.then(async () => {
+      await loadQueue();
+      if (queued().length || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
+        await enqueue(a);
+        soon();
+        return { queued: true };
+      }
+      try {
+        await writeAction(a);
+        if (!getStatus().online) setStatus({ online: true });
+        return undefined;
+      } catch (e) {
+        if (!isNetworkError(e)) throw e;
+        await enqueue(a);
+        setStatus({ online: false });
+        return { queued: true };
+      }
+    });
     writeQueue = run.catch(() => {});
     return run;
   },
+
+  flush,
 };
+
+// "MH/OFF/LQ3K9" — receipt number given while offline (the receipt can be edited later)
+const offlineReceiptNo = () => 'MH/OFF/' + Date.now().toString(36).toUpperCase().slice(-6);
+
+/* Send the offline queue, oldest first. Stops at the first network error (the rest waits for the next try).
+   A change the database refuses (rules, bad data) is taken out of the queue and reported in status.failed;
+   the same change sent twice (duplicate key) counts as saved. Needs a Supabase session: after an offline-only
+   login the status says "sign in to sync" until the person signs in again. */
+let flushing = null;
+let timer = null;
+function soon() { clearTimeout(timer); timer = setTimeout(() => { if (typeof navigator === 'undefined' || navigator.onLine !== false) flush().catch(() => {}); }, 1500); }
+async function flush() {
+  await loadQueue();
+  if (flushing) return flushing;
+  if (!queued().length) { if (getStatus().needsLogin) setStatus({ needsLogin: false }); return { done: 0, failed: [] }; }
+  flushing = (async () => {
+    let session = null;
+    try { session = (await supabase.auth.getSession()).data?.session || null; } catch (e) { /* offline */ }
+    if (!session) {
+      const st = storedSession();
+      if (st?.refresh_token) {
+        try { session = (await supabase.auth.setSession({ access_token: st.access_token, refresh_token: st.refresh_token })).data?.session || null; } catch (e) { /* offline */ }
+      }
+    }
+    if (!session) {
+      if (!storedSession()) setStatus({ needsLogin: true }); // signed in offline only: sign in again to send
+      return { done: 0, failed: [], waiting: true };
+    }
+    setStatus({ syncing: true, needsLogin: false });
+    let done = 0;
+    const failed = [];
+    while (queued().length) {
+      const item = queued()[0];
+      if (item.uid && item.uid !== session.user?.id) { setStatus({ needsLogin: true }); break; } // made by someone else on this device
+      try {
+        await writeAction(item.a);
+      } catch (e) {
+        if (isNetworkError(e)) { setStatus({ online: false }); break; }
+        if (!isDuplicate(e)) { console.error('offline change refused', item.a.type, e); failed.push({ type: item.a.type, msg: e.message || String(e), at: item.at }); }
+      }
+      await dropFirst();
+      done++;
+    }
+    const left = queued().length;
+    setStatus({ syncing: false, failed: failed.length ? [...getStatus().failed, ...failed].slice(-20) : getStatus().failed, ...(left ? {} : { online: true, lastSync: new Date().toISOString() }) });
+    return { done, failed, left };
+  })();
+  try { return await flushing; } finally { flushing = null; }
+}
 
 let writeQueue = Promise.resolve();
 
@@ -278,6 +358,21 @@ async function writeAction(a) {
       const k = { exam_id: a.exam, student_id: a.sid, subject: a.sub };
       if (a.val === '' || a.val == null) return check(await db.from('marks').delete().match(k));
       return check(await db.from('marks').upsert({ ...k, marks: a.val }));
+    }
+    // ── accounts (Users & logins, Teachers): database functions of supabase/upgrade_014 — no Edge Function ──
+    case 'USER_SAVE': {
+      const u = a.u;
+      const { error } = await db.rpc('admin_save_user', {
+        p_id: u.id, p_login: u.login, p_password: a.password || null, p_role: u.role, p_full_name: u.full_name || null,
+        p_phone: u.phone || null, p_student_ids: u.student_ids || [], p_classes: u.assigned_classes || [], p_subjects: u.assigned_subjects || [],
+      });
+      if (error) throw error;
+      return undefined;
+    }
+    case 'USER_DEL': {
+      const { error } = await db.rpc('admin_delete_user', { p_id: a.id });
+      if (error) throw error;
+      return undefined;
     }
     case 'FEE_PAY_BULK': { // only this account's table (Academic Fee or SPARENZA Fest Fund), 500 rows per request
       const tbl = FEE_TABLE[a.kind];

@@ -33,7 +33,9 @@ import { ParentMarks } from './pages/shared/MarksReport.jsx';
 import { Analysis } from './pages/student/Analysis.jsx';
 import { StudentDash } from './pages/student/Dashboard.jsx';
 import { DataService } from './services/dataService.js';
-import { supabase } from './services/supabaseClient.js';
+import { forgetStoredSession, storedSession, supabase } from './services/supabaseClient.js';
+import { getStatus, isNetworkError, kv, loadQueue, queued, setActor, setStatus } from './services/offline.js';
+import { SyncStatus } from './components/SyncStatus.jsx';
 import { prepareAction, reducer } from './store/reducer.js';
 import { attPct, buildDays } from './store/selectors.js';
 import { isHoliday } from './lib/utils.js';
@@ -62,51 +64,131 @@ function Splash({ text, action }) {
   );
 }
 
-/* Bootstraps data (and, in Supabase mode, the login session + profile). */
+// give up waiting after ms (the app then opens from the copy saved on this device)
+const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('timed out')), ms))]);
+const ROLES4 = ['admin', 'teacher', 'parent', 'student'];
+
+/* Bootstraps data (and, in Supabase mode, the login session + profile).
+   Offline-first (Supabase mode):
+   • the session saved on this device is used when the server can't be reached — no logout offline;
+   • the profile and all data are kept on this device (IndexedDB) after every load and change; the app opens
+     from that copy at once and then refreshes from Supabase in the background when online;
+   • an offline-only login (password checked against this device) opens the same copy. */
 export function App() {
   const [lang, setLang] = useState(() => ls.get('mhib-lang', 'ml'));
   const t = makeT(lang);
   const [session, setSession] = useState(REMOTE ? undefined : null);
   const [profile, setProfile] = useState(undefined);
   const [data, setData] = useState(null);
+  const [fresh, setFresh] = useState(null); // newer data from Supabase for the running app
   const [err, setErr] = useState(null);
+  const lastWrite = useRef(0);
 
   useEffect(() => { ls.set('mhib-lang', lang); document.documentElement.lang = lang; }, [lang]);
 
   useEffect(() => {
     if (!REMOTE) return undefined;
-    supabase.auth.getSession().then(({ data: d }) => setSession(d.session));
-    const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => setSession(s));
-    return () => sub.subscription.unsubscribe();
+    let alive = true;
+    (async () => {
+      await loadQueue();
+      let s = null;
+      try { s = (await withTimeout(supabase.auth.getSession(), 8000)).data.session; } catch (e) { /* offline */ }
+      if (!s) s = storedSession() || (await kv.get('offline-session')) || null; // keep the person signed in offline
+      if (alive) setSession(s);
+    })();
+    const { data: sub } = supabase.auth.onAuthStateChange((e, s) => {
+      if (s) { setSession((old) => (old?.user?.id === s.user.id && !old.offline ? old : s)); kv.del('offline-session'); return; }
+      if (e === 'SIGNED_OUT') setSession(null);
+      // no session for another reason (e.g. the token couldn't be refreshed offline): keep the saved one
+    });
+    return () => { alive = false; sub.subscription.unsubscribe(); };
   }, []);
+
+  const keyOf = (p) => 'snap:' + p.id;
+  // Load fresh data from Supabase (after sending anything waiting). Resolves with the data, or null.
+  const fetchFresh = async (p) => {
+    const family = p.role === 'parent' || p.role === 'student';
+    const staff = p.role === 'admin' || p.role === 'teacher';
+    try { await DataService.flush(); } catch (e) { /* stays queued */ }
+    await loadQueue();
+    if (queued().length) return null; // changes still waiting: the copy on this device is newer
+    const started = Date.now();
+    const d = await withTimeout(DataService.load({ family, staff }), 30000);
+    if (lastWrite.current > started) return null; // something changed meanwhile: keep the screen as it is
+    setStatus({ online: true });
+    kv.set(keyOf(p), { at: new Date().toISOString(), state: d });
+    return { ...d, notifyLocally: !REMOTE };
+  };
 
   const load = async (p = profile) => {
     setErr(null); setData(null);
-    const family = !!p && (p.role === 'parent' || p.role === 'student');
-    const staff = !!p && (p.role === 'admin' || p.role === 'teacher');
-    try { setData({ ...(await DataService.load({ family, staff })), notifyLocally: !REMOTE }); } catch (e) { console.error(e); setErr(e); }
+    if (!REMOTE) {
+      try { setData({ ...(await DataService.load({})), notifyLocally: true }); } catch (e) { console.error(e); setErr(e); }
+      return;
+    }
+    const snap = await kv.get(keyOf(p));
+    if (snap?.state) {
+      setData({ ...snap.state, notifyLocally: false }); // open at once from this device …
+      fetchFresh(p).then((d) => d && setFresh(d)).catch((e) => { if (isNetworkError(e) || /timed out/.test(e.message)) setStatus({ online: false }); else console.error(e); });
+      return;
+    }
+    try { // … or, the very first time, from Supabase
+      const d = await fetchFresh(p);
+      if (d) setData(d);
+      else throw new Error('waiting');
+    } catch (e) {
+      console.error(e);
+      setErr(isNetworkError(e) || /timed out/.test(e.message) ? 'offline' : e);
+    }
   };
 
   useEffect(() => {
     if (!REMOTE) { load(); return; }
-    if (!session) { setProfile(undefined); setData(null); return; }
-    supabase.from('profiles').select('*').eq('id', session.user.id).maybeSingle().then(({ data: p }) => {
-      const ok = p && ['admin', 'teacher', 'parent', 'student'].includes(p.role); // the four roles; anything else gets no access
-      setProfile(ok ? p : null);
-      if (ok) load(p);
-    });
-  }, [session]);
+    if (!session) { setProfile(undefined); setData(null); setActor(null); return; }
+    const uid = session.user.id;
+    setActor(uid);
+    let alive = true;
+    (async () => {
+      const cached = await kv.get('profile:' + uid);
+      let p; let net = false;
+      if (session.offline) net = true;
+      else {
+        try {
+          const r = await withTimeout(supabase.from('profiles').select('*').eq('id', uid).maybeSingle(), 12000);
+          if (r.error) { if (isNetworkError(r.error)) net = true; else throw r.error; } else p = r.data;
+        } catch (e) { net = true; }
+      }
+      if (net) { p = cached; setStatus({ online: false }); } else if (p) kv.set('profile:' + uid, p);
+      if (!alive) return;
+      const ok = p && ROLES4.includes(p.role); // the four roles; anything else gets no access
+      setProfile(ok ? p : net ? 'offline' : null);
+      if (ok && (!profile || profile === 'offline' || profile.id !== p.id || !data)) load(p);
+    })();
+    return () => { alive = false; };
+  }, [session]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const signOut = () => supabase.auth.signOut();
+  const signOut = async () => {
+    try { await withTimeout(supabase.auth.signOut({ scope: 'local' }), 5000); } catch (e) { /* offline */ }
+    forgetStoredSession();
+    await kv.del('offline-session');
+    setSession(null);
+  };
+  const offlineLogin = async (user) => {
+    const s = { user, offline: true };
+    await kv.set('offline-session', s);
+    setSession(s);
+  };
+  const refresh = () => { if (profile && profile !== 'offline') fetchFresh(profile).then((d) => d && setFresh(d)).catch(() => {}); };
 
   if (REMOTE && session === undefined) return <Splash text={t('loading')} />;
-  if (REMOTE && !session) return <Login lang={lang} setLang={setLang} />;
+  if (REMOTE && !session) return <Login lang={lang} setLang={setLang} onOfflineLogin={offlineLogin} />;
+  if (REMOTE && profile === 'offline') return <Splash text={t('first_online')} action={<div className="flex gap-4 justify-center"><button onClick={() => setSession({ ...session })} className="mt-4 font-semibold text-navy-600">{t('retry')}</button><button onClick={signOut} className="mt-4 font-semibold text-slate-500">{t('sign_out')}</button></div>} />;
   if (REMOTE && profile === null) return <Splash text={t('no_profile')} action={<button onClick={signOut} className="mt-4 font-semibold text-navy-600">{t('sign_out')}</button>} />;
-  if (err) return <Splash text={t('load_err')} action={<button onClick={() => load()} className="mt-4 font-semibold text-navy-600">{t('retry')}</button>} />;
-  if (!data) return <Splash text={t('loading')} />;
+  if (err) return <Splash text={err === 'offline' ? t('first_online') : t('load_err')} action={<button onClick={() => load()} className="mt-4 font-semibold text-navy-600">{t('retry')}</button>} />;
+  if (!data || (REMOTE && !profile)) return <Splash text={t('loading')} />;
 
   const fixedRole = REMOTE ? (['parent', 'student'].includes(profile.role) ? profile.role : 'admin') : null;
-  return <Shell initial={data} lang={lang} setLang={setLang} fixedRole={fixedRole} profile={profile} onSignOut={signOut} />;
+  return <Shell initial={data} fresh={fresh} onWrite={() => { lastWrite.current = Date.now(); }} onSynced={refresh} session={session} lang={lang} setLang={setLang} fixedRole={fixedRole} profile={profile} onSignOut={signOut} />;
 }
 
 /* The portal UI: header, navigation, and the current page. */
@@ -123,10 +205,19 @@ function scopeState(state, { classes, sids }) {
 }
 const nonEmpty = (l) => (Array.isArray(l) && l.length ? l : null);
 
-function Shell({ initial, lang, setLang, fixedRole, profile, onSignOut }) {
+function Shell({ initial, fresh, onWrite, onSynced, session, lang, setLang, fixedRole, profile, onSignOut }) {
   const [fullState, rawDispatch] = useReducer(reducer, initial);
   const stateRef = useRef(fullState);
   stateRef.current = fullState;
+  // newer data from Supabase (background refresh / after a sync)
+  useEffect(() => { if (fresh) rawDispatch({ type: 'LOAD', state: fresh }); }, [fresh]);
+  // keep a copy of everything on this device (opens offline next time)
+  useEffect(() => {
+    if (!REMOTE || !profile?.id) return undefined;
+    const h = setTimeout(() => kv.set('snap:' + profile.id, { at: new Date().toISOString(), state: fullState }), 700);
+    return () => clearTimeout(h);
+  }, [fullState]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [outOpen, setOutOpen] = useState(false); // sign out with changes still waiting?
   const family = fixedRole === 'parent' || fixedRole === 'student';
   // Live updates from other devices (Supabase Realtime). Applied directly — not written back.
   useEffect(() => DataService.subscribe((a) => rawDispatch(a), { family }), []);
@@ -188,12 +279,13 @@ function Shell({ initial, lang, setLang, fixedRole, profile, onSignOut }) {
       }
       if (a.type === 'FEE_PAY_SAVE' && !a.p.no && !(stateRef.current.feePays || []).some((p) => p.id === a.p.id)) a = { ...a, p: { ...a.p, no: await DataService.nextReceiptNo(stateRef.current) } };
       rawDispatch(a);
-      await DataService.apply(a);
+      onWrite?.();
+      await DataService.apply(a); // offline: kept in the sync queue (resolves { queued: true })
       return a;
     } catch (e) {
       console.error(e);
       toast(t('save_err'));
-      try { rawDispatch({ type: 'LOAD', state: { ...(await DataService.load({ family, staff: role === 'admin' })), notifyLocally: !REMOTE } }); } catch (e2) { /* keep current */ }
+      try { rawDispatch({ type: 'LOAD', state: { ...(await DataService.load({ family, staff: role === 'admin' })), notifyLocally: !REMOTE } }); } catch (e2) { /* offline: keep current */ }
       return null;
     }
   };
@@ -294,11 +386,12 @@ function Shell({ initial, lang, setLang, fixedRole, profile, onSignOut }) {
                 )}
               </div>
             )}
+            {REMOTE && <SyncStatus onSynced={onSynced} email={session?.user?.email || profile?.email} />}
             {REMOTE && (
               <div className="flex items-center gap-2">
                 <span className="text-sm font-semibold text-slate-600 px-2">{profile?.full_name || roleLabel}</span>
                 <button onClick={() => setPwOpen(true)} aria-label={t('change_pw')} title={t('change_pw')} className="w-10 h-10 grid place-items-center rounded-xl ring-1 ring-slate-200 text-navy-700 hover:bg-slate-50"><Icon n="key" s={16} /></button>
-                <button onClick={onSignOut} className="inline-flex items-center gap-1.5 rounded-xl ring-1 ring-slate-200 px-3 min-h-[40px] text-sm font-semibold text-navy-700 hover:bg-slate-50"><Icon n="logout" s={15} />{t('sign_out')}</button>
+                <button onClick={() => (getStatus().pending ? setOutOpen(true) : onSignOut())} className="inline-flex items-center gap-1.5 rounded-xl ring-1 ring-slate-200 px-3 min-h-[40px] text-sm font-semibold text-navy-700 hover:bg-slate-50"><Icon n="logout" s={15} />{t('sign_out')}</button>
               </div>
             )}
           </div>
@@ -317,7 +410,7 @@ function Shell({ initial, lang, setLang, fixedRole, profile, onSignOut }) {
           <div className="text-xs font-bold text-slate-400 px-3 mb-2">{roleLabel}</div>
           <nav className="space-y-1">{nav.map((n) => NavBtn(n, false))}</nav>
           <div className="mt-auto rounded-xl bg-navy-50 p-3 text-xs text-navy-800">
-            {REMOTE ? <div className="font-semibold">{t('connected')}</div> : (
+            {REMOTE ? <div className="font-semibold">{t('connected')} · {t('offline_ready')}</div> : (
               <><div className="font-semibold">{t('sample')}</div>{resetBtn('mt-2 inline-flex items-center gap-1.5 font-semibold text-navy-600 hover:underline min-h-[32px]')}</>
             )}
           </div>
@@ -354,6 +447,13 @@ function Shell({ initial, lang, setLang, fixedRole, profile, onSignOut }) {
       </div>
 
       {pwOpen && <ChangePassword onClose={() => setPwOpen(false)} />}
+      {outOpen && (
+        <Modal open onClose={() => setOutOpen(false)} title={t('sign_out')}>
+          <p className="text-[15px] font-semibold text-navy-900">{t('signout_pending').replace('{n}', getStatus().pending)}</p>
+          <p className="text-sm text-slate-500 mt-2">{t('signout_pending_help')}</p>
+          <div className="flex justify-end gap-2 mt-5"><Btn kind="ghost" on={() => setOutOpen(false)}>{t('cancel')}</Btn><Btn kind="delete" on={() => { setOutOpen(false); onSignOut(); }}>{t('sign_out')}</Btn></div>
+        </Modal>
+      )}
       {toastMsg && (
         <div className="fixed top-4 sm:top-auto sm:bottom-5 left-1/2 -translate-x-1/2 z-[60] fade bg-navy-900 text-white text-sm font-semibold rounded-2xl px-5 py-3 shadow-xl flex items-center gap-2 w-max max-w-[calc(100vw-2rem)]"><Icon n="check" s={16} />{toastMsg}</div>
       )}
@@ -370,10 +470,10 @@ function ChangePassword({ onClose }) {
   const [busy, setBusy] = useState(false);
   const submit = async (e) => {
     e.preventDefault();
-    if (a.length < 8) return setErr(t('pw_short'));
+    if (a.length < 6) return setErr(t('ue_short_password'));
     if (a !== b) return setErr(t('pw_mismatch'));
     setBusy(true);
-    try { await changeOwnPassword(a); toast(t('pw_changed')); onClose(); } catch (e2) { setErr(e2.message); }
+    try { await changeOwnPassword(a); toast(t('pw_changed')); onClose(); } catch (e2) { setErr(isNetworkError(e2) ? t('needs_internet') : e2.message); }
     setBusy(false);
   };
   return (
