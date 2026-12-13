@@ -5,6 +5,7 @@
 import { useEffect, useState } from 'react';
 import { Icon } from '../../components/Icon.jsx';
 import { Avatar, Badge, Btn, Card, Empty, Field, Modal } from '../../components/ui.jsx';
+import { useConfirm } from '../../components/ConfirmDelete.jsx';
 import { useApp } from '../../context.js';
 import { classList, subjects } from '../../lib/school.js';
 import { UsersService, generatePassword, validEmail } from '../../services/usersService.js';
@@ -100,22 +101,20 @@ export function Teachers() {
   const [q, setQ] = useState('');
   const [form, setForm] = useState(undefined); // null = new, object = edit
   const [creds, setCreds] = useState(null);
-  const [armed, setArmed] = useState(null);
   const load = async () => {
     setErr('');
     try { setUsers(await UsersService.list()); } catch (e) { setErr(e.message); setUsers([]); }
   };
   useEffect(() => { load(); }, []);
+  const [ask, confirmDialog] = useConfirm();
   if (!users) return <Card c="p-6 text-center text-slate-500">{t('loading')}</Card>;
   const teachers = users.filter((u) => u.role === 'teacher')
     .filter((u) => !q || `${u.full_name || ''} ${u.email || ''} ${u.phone || ''}`.toLowerCase().includes(q.toLowerCase()))
     .sort((a, b) => (a.full_name || '').localeCompare(b.full_name || ''));
   const clsName = (id) => tx(classList().find((c) => c.id === id)?.name) || id;
-  const remove = async (u) => {
-    if (armed !== u.id) { setArmed(u.id); setTimeout(() => setArmed(null), 3000); return; }
-    setArmed(null);
-    try { await UsersService.remove(u.id); toast(t('removed')); load(); } catch (e) { toast(e.message); }
-  };
+  const remove = (u) => ask(`${t('del_account_q')} “${u.full_name || u.email}”?`, async () => {
+    try { await UsersService.remove(u.id); toast(t('removed')); load(); return true; } catch (e) { toast(e.message); return false; }
+  }, { title: t('del_account'), note: t('del_account_note') });
   return (
     <div className="space-y-4">
       <p className="text-slate-500 -mt-3">{t('teachers_intro')}{UsersService.mode === 'local' && <span className="block text-xs mt-1">{t('demo_users')}</span>}</p>
@@ -150,8 +149,8 @@ export function Teachers() {
               </div>
               <div className="flex gap-2 mt-auto pt-1">
                 <Btn kind="ghost" c="flex-1 !min-h-[40px]" on={() => setForm(u)}><Icon n="edit" s={15} />{t('edit')}</Btn>
-                <button onClick={() => remove(u)} className={'rounded-xl min-h-[40px] px-3 text-sm font-semibold inline-flex items-center gap-1.5 ' + (armed === u.id ? 'bg-rose-600 text-white' : 'ring-1 ring-slate-200 text-rose-600 hover:bg-rose-50')} aria-label={t('delete_teacher')}>
-                  <Icon n="trash" s={15} />{armed === u.id ? t('tap_confirm') : ''}
+                <button onClick={() => remove(u)} className={'rounded-xl min-h-[40px] px-3 text-sm font-semibold inline-flex items-center gap-1.5 ' + 'ring-1 ring-slate-200 text-rose-600 hover:bg-rose-50'} aria-label={t('delete_teacher')}>
+                  <Icon n="trash" s={15} />
                 </button>
               </div>
             </Card>
@@ -163,6 +162,7 @@ export function Teachers() {
           onSaved={(c) => { setForm(undefined); toast(t('saved')); load(); if (c) setCreds(c); }} />
       )}
       {creds && <CredentialsModal creds={creds} onClose={() => setCreds(null)} />}
+      {confirmDialog}
     </div>
   );
 }

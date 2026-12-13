@@ -5,7 +5,8 @@ import { Remarks } from '../../components/Remarks.jsx';
 import { Avatar, Card, Empty, H, Meter, SBadge, Stat } from '../../components/ui.jsx';
 import { useApp, useFmt } from '../../context.js';
 import { TODAY, money, parseD } from '../../lib/utils.js';
-import { feeOf, lastExamOf } from '../../store/selectors.js';
+import { feesOf, lastExamOf } from '../../store/selectors.js';
+import { FeeBadge } from '../../components/fees.jsx';
 
 export function ChildHeader({ sid }) {
   const { D, t, tx } = useApp();
@@ -50,7 +51,8 @@ export function ParentOverview({ sid, go }) {
   const s = D.byId[sid];
   const a = D.attStat(sid);
   const le = lastExamOf(state, sid, s.cls);
-  const fe = feeOf(s, D.paid);
+  const fees = feesOf(state, s);
+  const feeDue = fees.academic.dueNow + fees.fund.balance;
   const posts = postsFor(state.posts, s.cls, ["notice"]);
   return (
     <div className="space-y-4">
@@ -63,8 +65,8 @@ export function ParentOverview({ sid, go }) {
           </div>
         </Stat>
         <Stat icon="chart" label={t("last_exam")} value={le ? Math.round(le.r.pct) + "%" : "—"} sub={le ? `${tx(le.e.name)} · ${t("grade")} ${le.r.grade} · ${t("rank")} ${le.r.rank}` : ""} />
-        <Stat icon="wallet" label={t("fee_due")} value={fe.due ? money(fe.due) : "₹0"}>
-          <div className="mt-3"><SBadge st={fe.overall} /></div>
+        <Stat icon="wallet" label={t("fee_due")} value={money(feeDue)} sub={`${t("fk_academic")} ${money(fees.academic.balance)} · ${t("fk_fund")} ${money(fees.fund.balance)}`}>
+          <div className="mt-3 flex gap-1.5 flex-wrap"><FeeBadge st={fees.academic.status} /></div>
         </Stat>
       </div>
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">

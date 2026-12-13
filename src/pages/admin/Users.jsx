@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Icon } from '../../components/Icon.jsx';
 import { Avatar, Badge, Btn, Card, Empty, Field, Modal, Seg, WaBtn } from '../../components/ui.jsx';
+import { useConfirm } from '../../components/ConfirmDelete.jsx';
 import { useApp } from '../../context.js';
 import { ROLES, UsersService, generatePassword, validEmail } from '../../services/usersService.js';
 
@@ -17,7 +18,6 @@ export function Users() {
   const [form, setForm] = useState(null); // {mode:'create'|'edit', user}
   const [pw, setPw] = useState(null); // user whose password is being reset
   const [creds, setCreds] = useState(null); // {email, password, phone?} to share after create/reset
-  const [armed, setArmed] = useState(null);
 
   const load = async () => {
     setErr('');
@@ -25,11 +25,10 @@ export function Users() {
   };
   useEffect(() => { load(); }, []);
 
-  const remove = async (u) => {
-    if (armed !== u.id) { setArmed(u.id); setTimeout(() => setArmed(null), 3000); return; }
-    setArmed(null);
-    try { await UsersService.remove(u.id); toast(t('removed')); load(); } catch (e) { toast(e.message); }
-  };
+  const [ask, confirmDialog] = useConfirm();
+  const remove = (u) => ask(`${t('del_account_q')} “${u.full_name || u.email}”?`, async () => {
+    try { await UsersService.remove(u.id); toast(t('removed')); load(); return true; } catch (e) { toast(e.message); return false; }
+  }, { title: t('del_account'), note: t('del_account_note') });
 
   if (!users) return <Card c="p-6 text-center text-slate-500">{t('loading')}</Card>;
   const count = (r) => users.filter((u) => u.role === r).length;
@@ -60,7 +59,7 @@ export function Users() {
         </div>
         <ul className="divide-y divide-slate-100">
           {list.map((u) => (
-            <UserRow key={u.id} u={u} self={u.id === UsersService.selfId} armed={armed === u.id}
+            <UserRow key={u.id} u={u} self={u.id === UsersService.selfId}
               onEdit={() => setForm({ mode: 'edit', user: u })} onPw={() => setPw(u)} onRemove={() => remove(u)} />
           ))}
         </ul>
@@ -73,11 +72,12 @@ export function Users() {
       )}
       {pw && <PasswordModal user={pw} onClose={() => setPw(null)} onDone={(c) => { setPw(null); setCreds(c); }} />}
       {creds && <CredentialsModal creds={creds} onClose={() => setCreds(null)} />}
+      {confirmDialog}
     </div>
   );
 }
 
-function UserRow({ u, self, armed, onEdit, onPw, onRemove }) {
+function UserRow({ u, self, onEdit, onPw, onRemove }) {
   const { D, t, tx } = useApp();
   const kids = (u.student_ids || []).map((id) => D.byId[id]).filter(Boolean);
   return (
@@ -98,8 +98,8 @@ function UserRow({ u, self, armed, onEdit, onPw, onRemove }) {
         <button onClick={onEdit} aria-label={t('edit')} title={t('edit')} className="w-10 h-10 grid place-items-center rounded-xl text-slate-500 hover:text-navy-700 hover:bg-slate-100"><Icon n="edit" s={17} /></button>
         <button onClick={onPw} aria-label={t('reset_pw')} title={t('reset_pw')} className="w-10 h-10 grid place-items-center rounded-xl text-slate-500 hover:text-navy-700 hover:bg-slate-100"><Icon n="key" s={17} /></button>
         {!self && (
-          <button onClick={onRemove} title={t('del')} className={'h-10 rounded-xl grid place-items-center transition ' + (armed ? 'px-3 bg-rose-600 text-white text-xs font-semibold' : 'w-10 text-slate-500 hover:text-rose-600 hover:bg-rose-50')}>
-            {armed ? t('reset2') : <Icon n="trash" s={17} />}
+          <button onClick={onRemove} title={t('del')} aria-label={`${t('del')} — ${u.full_name || u.email}`} className="h-10 w-10 rounded-xl grid place-items-center transition text-slate-500 hover:text-rose-600 hover:bg-rose-50">
+            <Icon n="trash" s={17} />
           </button>
         )}
       </div>

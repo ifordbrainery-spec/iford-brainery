@@ -3,7 +3,7 @@ import { classIds, classOpts, firstClass } from '../../lib/school.js';
 import { useMemo, useState } from 'react';
 import { Icon } from '../../components/Icon.jsx';
 import { Avatar, Card, Empty, H, Seg } from '../../components/ui.jsx';
-import { ActivityManager, Leaderboard, PointsHistory, PointsPanel, signed } from '../../components/points.jsx';
+import { ActivityManager, Leaderboard, PointsHistory, PointsPanel, StudentPointLog, signed } from '../../components/points.jsx';
 import { useApp } from '../../context.js';
 import { CURM, YEAR_END, YEAR_START } from '../../data/constants.js';
 import { monthRange, pointTotals } from '../../store/selectors.js';
@@ -15,6 +15,7 @@ export function Points() {
   const [q, setQ] = useState('');
   const [open, setOpen] = useState(null);
   const [manage, setManage] = useState(false);
+  const [log, setLog] = useState(null);
   const [mf, mt] = monthRange(CURM);
   const month = useMemo(() => pointTotals(state.points, mf, mt), [state.points, mf, mt]);
   const year = useMemo(() => pointTotals(state.points, YEAR_START, YEAR_END), [state.points]);
@@ -29,6 +30,7 @@ export function Points() {
         <button onClick={() => setManage(true)} className="inline-flex items-center gap-2 rounded-xl ring-1 ring-slate-200 bg-white px-4 min-h-[44px] text-sm font-semibold text-navy-700 hover:bg-slate-50"><Icon n="edit" s={15} />{t('manage_activities')}</button>
       </div>
       {manage && <ActivityManager onClose={() => setManage(false)} />}
+      {log && <StudentPointLog s={log} onClose={() => setLog(null)} />}
 
       {tab === 'quick' && (
         <Card c="overflow-hidden">
@@ -60,7 +62,11 @@ export function Points() {
                   {isOpen && (
                     <div className="px-4 pb-4 pt-1 space-y-4">
                       <PointsPanel s={s} />
-                      <div><div className="text-xs font-bold text-slate-500 mb-1">{t('recent_pts')}</div><PointsHistory sid={s.id} limit={4} /></div>
+                      <div>
+                        <div className="flex items-center justify-between gap-2 mb-1"><span className="text-xs font-bold text-slate-500">{t('recent_pts')}</span>
+                          <button type="button" onClick={() => setLog(s)} className="text-sm font-semibold text-navy-600 min-h-[32px]">{t('pt_full_history')} ({state.points.filter((p) => p.sid === s.id).length}) →</button></div>
+                        <PointsHistory sid={s.id} limit={4} />
+                      </div>
                     </div>
                   )}
                 </li>
@@ -74,7 +80,7 @@ export function Points() {
       {tab === 'board' && <Leaderboard />}
 
       {tab === 'recent' && (
-        <Card c="p-5"><H>{t('recent_pts')}</H><PointsHistory showName limit={60} /></Card>
+        <Card c="p-5"><H>{t('pt_feed')}</H><PointsHistory showName filters limit={60} /></Card>
       )}
     </div>
   );

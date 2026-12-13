@@ -34,7 +34,9 @@ export function notifText(n, { t, tx, f, name }) {
       };
     }
     case 'fee': {
-      // newer data: items [{cat, month}]; older: months [...]
+      // installment of the Academic Fee / SPARENZA Fest Fund (upgrade 013): { fee, amount, receipt, date }
+      if (d.fee) return { tone: 'green', icon: 'receipt', title: `${t('nt_fee')} — ${name}`, body: `${money(d.amount)} · ${t('fk_' + d.fee)}${d.receipt ? ' · ' + d.receipt : ''}` };
+      // older data: items [{cat, month}] or months [...]
       const items = d.items || (d.months || []).map((m) => ({ cat: 'tuition', month: m }));
       const label = (x) => {
         const c = findFeeCat(x.cat);

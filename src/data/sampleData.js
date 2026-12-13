@@ -3,7 +3,7 @@
 // Used by demo mode and by scripts/seed.mjs. Deterministic: same data on every run.
 import { CURM, DEFAULT_CLASSES, DEFAULT_EXAMS, DEFAULT_PERIODS, DEFAULT_POINT_CATS, DEFAULT_SETTINGS, FEE_MONTHS, SUBJ } from './constants.js';
 import { setSchool } from '../lib/school.js';
-import { attendanceNotif, feeNotif, pointNotif, remarkNotif } from '../store/notify.js';
+import { attendanceNotif, feePayNotif, pointNotif, remarkNotif } from '../store/notify.js';
 import { TODAY, addDays, clamp, ds, pad, parseD, rng, uid } from '../lib/utils.js';
 
 export const GIVEN = [["Muhammed Shamil", "മുഹമ്മദ് ഷാമിൽ"], ["Ahmed Rayan", "അഹമ്മദ് റയാൻ"], ["Fathima Nidha", "ഫാത്തിമ നിദ"], ["Aysha Hiba", "ആയിഷ ഹിബ"], ["Muhammed Adil", "മുഹമ്മദ് ആദിൽ"], ["Hana Fathima", "ഹന ഫാത്തിമ"], ["Mohammed Sinan", "മുഹമ്മദ് സിനാൻ"], ["Rinsha Sherin", "റിൻഷ ഷെറിൻ"], ["Abdul Basith", "അബ്ദുൽ ബാസിത്"], ["Nafeesa Riya", "നഫീസ റിയ"], ["Muhammed Nihal", "മുഹമ്മദ് നിഹാൽ"], ["Shahana Thasni", "ഷഹന തസ്നി"], ["Ameen Ahsan", "അമീൻ അഹ്സൻ"], ["Minha Fathima", "മിൻഹ ഫാത്തിമ"], ["Muhammed Faiz", "മുഹമ്മദ് ഫായിസ്"], ["Safa Mariyam", "സഫ മറിയം"], ["Irfan Ali", "ഇർഫാൻ അലി"], ["Lubna Sherin", "ലുബ്ന ഷെറിൻ"], ["Muhammed Hashim", "മുഹമ്മദ് ഹാഷിം"], ["Nashwa Nasrin", "നശ്‌വ നസ്രിൻ"], ["Afnan Rahman", "അഫ്നാൻ റഹ്മാൻ"], ["Fidha Fathima", "ഫിദ ഫാത്തിമ"], ["Zayan Muhammed", "സയാൻ മുഹമ്മദ്"], ["Amna Shirin", "ആമ്ന ഷിറിൻ"], ["Muhammed Rashid", "മുഹമ്മദ് റാഷിദ്"], ["Hiba Nasreen", "ഹിബ നസ്രീൻ"], ["Anas Ahmed", "അനസ് അഹമ്മദ്"], ["Sana Fathima", "സന ഫാത്തിമ"], ["Yaseen Arafath", "യാസീൻ അറഫാത്ത്"], ["Diya Mehrin", "ദിയ മെഹ്റിൻ"]];
@@ -128,26 +128,34 @@ export function makeSeed() {
       marks[e.id][s.id] = o;
     });
   });
-  const RATE = Object.fromEntries(DEFAULT_SETTINGS.fee_categories.map((c) => [c.id, c.amounts]));
-  const payments = [];
+  // Academic Fee & SPARENZA Fest Fund (₹5,000 each by default): installments of any amount.
+  // A few students pay the Academic Fee monthly, one has a reduced target, one paid a little extra.
+  const rf = rng(91);
+  const payments = []; // old monthly-category payments (none in the demo since upgrade 013)
+  const feePays = [];
+  const feeTargets = {};
   let seq = 0;
   const ci = FEE_MONTHS.indexOf(CURM);
-  students.forEach((s) => {
-    const x = r();
-    const upto = x < 0.58 ? ci : x < 0.84 ? ci - 1 : ci - 2 - Math.floor(r() * 2);
-    let i = 0;
-    while (i <= upto) {
-      const len = Math.min(i === 0 ? 2 : 1 + Math.floor(r() * 3), upto - i + 1);
-      seq++;
-      const ms = FEE_MONTHS.slice(i, i + len);
-      const mode = ["cash", "upi", "bank"][seq % 3];
-      ms.forEach((m) => payments.push({ no: `MH/26-27/${String(seq).padStart(4, "0")}`, sid: s.id, cat: "tuition", month: m, amount: RATE.tuition[s.cls], date: ms[0] + "-0" + (1 + seq % 4), mode }));
-      i += len;
-    }
-    if (r() < 0.8) { // one-time exam fee, paid in August
-      seq++;
-      payments.push({ no: `MH/26-27/${String(seq).padStart(4, "0")}`, sid: s.id, cat: "exam", month: "once", amount: RATE.exam[s.cls], date: "2026-08-1" + (seq % 9), mode: "cash" });
-    }
+  const pay = (kind, sid, amount, date, mode, remarks = null) => {
+    seq++;
+    feePays.push({ id: 'fp' + kind[0] + seq, kind, sid, amount, date, mode, remarks, no: `MH/26-27/${String(seq).padStart(4, "0")}`, year: "2026-27", by: TEACH[seq % 3] });
+  };
+  students.forEach((s, i) => {
+    const x = rf();
+    const mode = ["cash", "upi", "bank"][i % 3];
+    if (i % 7 === 3) { // monthly plan: ₹500 a month, up to last month or this month
+      feeTargets[`academic|${s.id}`] = { amount: null, plan: "monthly" };
+      const upto = x < 0.6 ? ci : ci - 2;
+      for (let m = 0; m <= upto; m++) pay("academic", s.id, 500, FEE_MONTHS[m] + "-0" + (2 + (m % 6)), mode, null);
+    } else if (i % 11 === 5) { // reduced target (sibling concession)
+      feeTargets[`academic|${s.id}`] = { amount: 3000, plan: null };
+      pay("academic", s.id, 3000, "2026-06-1" + (i % 9), mode, "Sibling concession");
+    } else if (x < 0.4) pay("academic", s.id, 5000, "2026-06-0" + (1 + (i % 8)), mode, "Full year");
+    else if (x < 0.75) { pay("academic", s.id, 2500, "2026-06-1" + (i % 9), mode); if (x < 0.6) pay("academic", s.id, 1500, "2026-10-0" + (1 + (i % 8)), "cash"); }
+    else if (x < 0.9) pay("academic", s.id, 1000, "2026-07-0" + (1 + (i % 8)), "cash");
+    const y = rf();
+    if (y < 0.45 || i % 13 === 2) pay("fund", s.id, i % 13 === 2 ? 5500 : 5000, "2026-11-0" + (1 + (i % 8)), mode, i % 13 === 2 ? "Extra for prizes" : null);
+    else if (y < 0.8) { pay("fund", s.id, 2000, "2026-10-2" + (i % 8), "cash"); if (y < 0.6) pay("fund", s.id, 1000, "2026-11-2" + (i % 8), "upi"); }
   });
   const remarks = [];
   students.forEach((s, i) => {
@@ -206,11 +214,11 @@ export function makeSeed() {
   } });
   settings.fest_live = true; settings.fest_edition = 'fe_2026'; // demo: the fest is on
   const fest = makeFest(students, TODAY);
-  let seed = { v: 11, fest, classes, settings, pointCats, exams, timetable, seed: TODAY, students, attendance, marks, payments, seq, remarks, posts, applicants, done: {}, points, notifications: [], notifRead: {}, private: priv };
+  let seed = { v: 12, fest, classes, settings, pointCats, exams, timetable, seed: TODAY, students, attendance, marks, payments, feePays, feeTargets, seq, remarks, posts, applicants, done: {}, points, notifications: [], notifRead: {}, private: priv };
   // recent events → parent notifications (as the database triggers would have created them)
   const at = (d) => d + 'T10:00:00';
   const since = addDays(TODAY, -12);
-  payments.filter((p) => p.date >= since).forEach((p) => { seed = feeNotif(seed, p.no, p.sid, at(p.date)); });
+  feePays.filter((p) => p.date >= since).forEach((p) => { seed = feePayNotif(seed, p, at(p.date)); });
   ['7', '9'].forEach((c) => { for (let d = since; d <= TODAY; d = addDays(d, 1)) students.filter((x) => x.cls === c).forEach((x) => { seed = attendanceNotif(seed, x.id, c, d, at(d)); }); });
   remarks.filter((x) => x.date >= since).forEach((x) => { seed = remarkNotif(seed, x, at(x.date)); });
   points.filter((x) => x.date >= since).forEach((x) => { seed = pointNotif(seed, x, at(x.date)); });

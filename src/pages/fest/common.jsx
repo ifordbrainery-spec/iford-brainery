@@ -1,6 +1,7 @@
 // Shared bits for the SPARENZA fest pages.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '../../components/Icon.jsx';
+import { ConfirmDelete } from '../../components/ConfirmDelete.jsx';
 import { useApp } from '../../context.js';
 import { currentEdition, emptyFest, festView, scoreboard } from '../../lib/fest.js';
 
@@ -41,21 +42,18 @@ export function Toggle({ on, onChange, label, disabled }) {
   );
 }
 
-// delete with a second tap to confirm
-export function DelBtn({ onDelete, label, small }) {
+// 🗑 delete — asks in a confirmation dialog first
+export function DelBtn({ onDelete, label, what, small }) {
   const { t } = useApp();
-  const [arm, setArm] = useState(false);
-  const tm = useRef(null);
-  useEffect(() => () => clearTimeout(tm.current), []);
-  const click = () => {
-    if (arm) { clearTimeout(tm.current); setArm(false); onDelete(); return; }
-    setArm(true); tm.current = setTimeout(() => setArm(false), 3000);
-  };
+  const [ask, setAsk] = useState(false);
   return (
-    <button onClick={click} aria-label={label || t('del')} title={label || t('del')}
-      className={'rounded-xl grid place-items-center transition ' + (small ? 'h-9 ' : 'h-10 ') + (arm ? 'px-3 bg-rose-600 text-white text-xs font-bold' : (small ? 'w-9 ' : 'w-10 ') + 'text-slate-400 hover:text-rose-600 hover:bg-rose-50')}>
-      {arm ? t('tap_confirm') : <Icon n="trash" s={16} />}
-    </button>
+    <>
+      <button type="button" onClick={() => setAsk(true)} aria-label={label || t('del')} title={label || t('del')}
+        className={'rounded-xl grid place-items-center transition text-slate-400 hover:text-rose-600 hover:bg-rose-50 ' + (small ? 'h-9 w-9' : 'h-10 w-10')}>
+        <Icon n="trash" s={16} />
+      </button>
+      {ask && <ConfirmDelete title={label || t('del')} question={`${t('confirm_del_q')}${what ? ' “' + what + '”' : ''}?`} onClose={() => setAsk(false)} onConfirm={async () => { const r = await onDelete(); return r !== false && r !== null; }} />}
+    </>
   );
 }
 

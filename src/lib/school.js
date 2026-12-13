@@ -8,7 +8,8 @@
 let cfg = {
   classes: [],          // [{ id: '7', name: {en, ml}, sort }]
   subjects: [],         // [{ id: 'mal', name: {en, ml} }]
-  feeCats: [],          // [{ id: 'tuition', name: {en, ml}, kind: 'monthly' | 'once', amounts: { '7': 1500 } }]
+  feeCats: [],          // old fee categories (kept only to label payments made before upgrade 013)
+  feeSetup: null,       // Academic Fee & SPARENZA Fest Fund defaults — see DEFAULT_FEE_SETUP
   admissionYear: 2027,
   pointCats: [],        // [{ id, title: {en, ml}, group, points }]
   exams: [],            // [{ id, cat: 'kitab'|'school', type, name, date, end, year, max, subjects: { [cls]: [{ sub, max }] } }]
@@ -24,6 +25,7 @@ export function setSchool(state) {
     classes: [...(state.classes || [])].sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0) || String(a.id).localeCompare(String(b.id), undefined, { numeric: true })),
     subjects: state.settings?.subjects || [],
     feeCats: state.settings?.fee_categories || [],
+    feeSetup: state.settings?.fee_setup || null,
     admissionYear: state.settings?.admission_year || new Date().getFullYear() + 1,
     pointCats: state.pointCats || [],
     exams: [...(state.exams || [])].sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')) || (a.sort ?? 0) - (b.sort ?? 0)),
@@ -91,8 +93,33 @@ export const admissionYear = () => cfg.admissionYear;
 export const pointCats = () => cfg.pointCats;
 export const findPointCat = (id) => cfg.pointCats.find((c) => c.id === id);
 
-// Monthly total a student of this class owes (all monthly categories)
-export const monthlyRate = (cls) => feeCats().filter((c) => c.kind === 'monthly').reduce((a, c) => a + (+c.amounts?.[cls] || 0), 0);
+// ── fees ──
+// Two separate accounts per student and academic year. Each has a target and any number of
+// installments (any amount, any date); Paid, Balance and Extra are always worked out from them.
+//   academic: the Academic Fee — paid yearly (any time in the year) or monthly (target ÷ months)
+//   fund:     the SPARENZA Fest Fund — collected separately, never mixed with the fee
+export const FEE_KINDS = ['academic', 'fund'];
+export const PAY_MODES = ['cash', 'upi', 'bank', 'cheque', 'other'];
+export const DEFAULT_FEE_SETUP = {
+  academic: { amount: 5000, plan: 'yearly', months: 10, amounts: {} }, // amounts: own target per class (optional)
+  fund: { amount: 5000, amounts: {} },
+};
+export function feeSetup() {
+  const f = cfg.feeSetup || {};
+  return {
+    academic: { ...DEFAULT_FEE_SETUP.academic, ...(f.academic || {}) },
+    fund: { ...DEFAULT_FEE_SETUP.fund, ...(f.fund || {}) },
+  };
+}
+// default target for one class (a class amount overrides the general one; 0 = not charged)
+export function feeDefault(kind, cls) {
+  const k = feeSetup()[kind];
+  const own = k.amounts?.[cls];
+  return own === undefined || own === null || own === '' ? +k.amount || 0 : +own || 0;
+}
+
+// Monthly Academic Fee for a class on the monthly plan
+export const monthlyRate = (cls) => { const a = feeSetup().academic; return Math.round(feeDefault('academic', cls) / Math.max(1, +a.months || 10)); };
 
 // Known point-activity groups get a Malayalam label; anything else is shown as typed.
 export const GROUPS = {

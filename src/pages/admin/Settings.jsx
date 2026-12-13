@@ -6,12 +6,11 @@ import { useState } from 'react';
 import { Icon } from '../../components/Icon.jsx';
 import { Badge, Btn, Card, Empty, Field, H, Modal, Seg } from '../../components/ui.jsx';
 import { useApp, useFmt } from '../../context.js';
-import { CURM, FEE_MONTHS } from '../../data/constants.js';
-import { MAX_PERIODS, classList, classOpts, subjectStream } from '../../lib/school.js';
+import { MAX_PERIODS, classList, classOpts, feeSetup, subjectStream } from '../../lib/school.js';
 import { DEFAULT_PERIODS } from '../../data/constants.js';
 import { LiveSwitch } from '../fest/FestSetup.jsx';
-import { ConfirmDelete } from '../../components/ConfirmDelete.jsx';
-import { money } from '../../lib/utils.js';
+import { ConfirmDelete, useConfirm } from '../../components/ConfirmDelete.jsx';
+
 
 const slug = (v) => String(v || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 24);
 
@@ -34,14 +33,12 @@ function Row({ title, sub, badges, onEdit, onDelete, delLabel, armed }) {
   );
 }
 
-// two-tap delete helper
+// delete helper: asks in a confirmation dialog first.  const [armed, tap, dialog] = useArm();
 function useArm() {
-  const [armed, setArmed] = useState(null);
-  const tap = (id, run) => {
-    if (armed !== id) { setArmed(id); setTimeout(() => setArmed((a) => (a === id ? null : a)), 3000); return; }
-    setArmed(null); run();
-  };
-  return [armed, tap];
+  const { t } = useApp();
+  const [ask, dialog] = useConfirm();
+  const tap = (id, run, question) => ask(question || t('confirm_del_q') + '?', async () => { await run(); });
+  return [null, tap, dialog];
 }
 
 const NameFields = ({ f, set, errs, t }) => (
@@ -416,14 +413,14 @@ function SubjectForm({ sj, onClose }) {
 function Subjects() {
   const { state, dispatch, t, tx, toast } = useApp();
   const [edit, setEdit] = useState(undefined);
-  const [armed, tap] = useArm();
+  const [armed, tap, armDialog] = useArm();
   const all = state.settings.subjects || [];
   const used = (id) => Object.values(state.marks).some((ex) => Object.values(ex).some((m) => m[id] != null));
   const remove = (sj) => tap(sj.id, async () => {
     // has marks → archive (hidden from new exams, old results keep the name); otherwise delete
     const next = used(sj.id) ? all.map((x) => (x.id === sj.id ? { ...x, active: false } : x)) : all.filter((x) => x.id !== sj.id);
     if (await dispatch({ type: 'SETTING_SAVE', key: 'subjects', value: next })) toast(used(sj.id) ? t('archived') : t('removed'));
-  });
+  }, `${t('del')} “${tx(sj.name)}”?${used(sj.id) ? ' ' + t('subject_archive_note') : ''}`);
   const restore = async (sj) => { if (await dispatch({ type: 'SETTING_SAVE', key: 'subjects', value: all.map((x) => (x.id === sj.id ? { ...x, active: true } : x)) })) toast(t('saved')); };
   return (
     <Card c="p-5">
@@ -441,97 +438,83 @@ function Subjects() {
       {!all.length && <Empty />}
       <p className="text-xs text-slate-500 mt-3">{t('subject_help')}</p>
       {edit !== undefined && <SubjectForm sj={edit} onClose={() => setEdit(undefined)} />}
+      {armDialog}
     </Card>
   );
 }
 
-/* ---------------- fee categories ---------------- */
-function FeeForm({ fc, onClose }) {
+/* ---------------- fee & fund defaults ---------------- */
+// Academic Fee and SPARENZA Fest Fund: the default target (₹5,000 each), an own amount per class
+// (empty = the default), and for the Academic Fee the default plan (yearly or monthly) and months.
+// A student's own target is changed on the Fees page and always wins over these.
+function FeeDefaults() {
   const { state, dispatch, t, toast } = useApp();
-  const fmt = useFmt();
-  const creating = !fc;
   const classes = classList();
-  const [f, setF] = useState({
-    en: fc?.name?.en || '', ml: fc?.name?.ml || '', kind: fc?.kind || 'monthly', from: fc ? fc.from || FEE_MONTHS[0] : CURM,
-    amounts: Object.fromEntries(classes.map((c) => [c.id, String(fc?.amounts?.[c.id] ?? '')])),
+  const cur = feeSetup();
+  const init = () => ({
+    academic: { amount: String(cur.academic.amount), plan: cur.academic.plan || 'yearly', months: String(cur.academic.months || 10), amounts: Object.fromEntries(classes.map((c) => [c.id, cur.academic.amounts?.[c.id] == null ? '' : String(cur.academic.amounts[c.id])])) },
+    fund: { amount: String(cur.fund.amount), amounts: Object.fromEntries(classes.map((c) => [c.id, cur.fund.amounts?.[c.id] == null ? '' : String(cur.fund.amounts[c.id])])) },
   });
-  const [errs, setErrs] = useState({});
-  const set = (k, v) => { setF((o) => ({ ...o, [k]: v })); setErrs((e) => ({ ...e, [k]: undefined })); };
+  const [f, setF] = useState(init);
+  const [err, setErr] = useState(null);
+  const set = (k, field, v) => { setF((o) => ({ ...o, [k]: { ...o[k], [field]: v } })); setErr(null); };
+  const setAmt = (k, cls, v) => setF((o) => ({ ...o, [k]: { ...o[k], amounts: { ...o[k].amounts, [cls]: v } } }));
+  const num = (v) => v.replace(/\D/g, '');
   const save = async (e) => {
     e.preventDefault();
-    if (!f.en.trim()) { setErrs({ en: t('required') }); return; }
-    const amounts = Object.fromEntries(Object.entries(f.amounts).filter(([, v]) => +v > 0).map(([k, v]) => [k, +v]));
-    const list = state.settings.fee_categories || [];
-    let next;
-    if (creating) {
-      let id = slug(f.en) || 'fee'; let i = 2;
-      while (list.some((x) => x.id === id)) id = slug(f.en) + '_' + i++;
-      next = [...list, { id, name: { en: f.en.trim(), ml: f.ml.trim() || f.en.trim() }, kind: f.kind, amounts, ...(f.kind === 'monthly' ? { from: f.from } : {}) }];
-    } else next = list.map((x) => (x.id === fc.id ? { ...x, name: { en: f.en.trim(), ml: f.ml.trim() || f.en.trim() }, kind: f.kind, amounts, active: true, ...(f.kind === 'monthly' ? { from: f.from } : {}) } : x));
-    if (await dispatch({ type: 'SETTING_SAVE', key: 'fee_categories', value: next })) { toast(t('saved')); onClose(); }
+    const m = +f.academic.months;
+    if (f.academic.amount === '' || f.fund.amount === '') { setErr(t('required')); return; }
+    if (!m || m < 1 || m > 12) { setErr(t('months_err')); return; }
+    const amounts = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== '').map(([k, v]) => [k, +v]));
+    const value = {
+      academic: { amount: +f.academic.amount, plan: f.academic.plan, months: m, amounts: amounts(f.academic.amounts) },
+      fund: { amount: +f.fund.amount, amounts: amounts(f.fund.amounts) },
+    };
+    if (await dispatch({ type: 'SETTING_SAVE', key: 'fee_setup', value })) toast(t('saved'));
   };
-  const hasPayments = fc && state.payments.some((p) => (p.cat || 'tuition') === fc.id);
-  return (
-    <Modal open onClose={onClose} title={creating ? t('add_fee') : t('edit_fee')}>
-      <form onSubmit={save} className="space-y-3.5" noValidate>
-        <div className="grid sm:grid-cols-2 gap-3"><NameFields f={f} set={set} errs={errs} t={t} /></div>
-        <Field label={t('fee_kind')}>
-          <div className={hasPayments ? 'pointer-events-none opacity-60' : ''}><Seg val={f.kind} on={(v) => set('kind', v)} opts={[['monthly', t('kind_monthly')], ['once', t('kind_once')]]} /></div>
+  const own = (state.feeTargets && Object.keys(state.feeTargets).length) || 0;
+  const block = (k) => (
+    <div className="rounded-xl ring-1 ring-slate-200 p-3.5 space-y-3">
+      <div className="font-bold text-navy-900 flex items-center gap-2"><Icon n={k === 'fund' ? 'trophy' : 'wallet'} s={16} />{t('fk_' + k)}</div>
+      <div className="grid sm:grid-cols-2 gap-3">
+        <Field label={t('default_target')}>
+          <span className="relative block"><span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">₹</span>
+            <input inputMode="numeric" className="fld pl-7" value={f[k].amount} onChange={(e) => set(k, 'amount', num(e.target.value))} aria-label={`${t('fk_' + k)} — ${t('default_target')}`} /></span>
         </Field>
-        {f.kind === 'monthly' && (
-          <Field label={t('starts_from')}>
-            <select className="fld" value={f.from} onChange={(e) => set('from', e.target.value)}>
-              {FEE_MONTHS.map((m) => <option key={m} value={m}>{fmt.m(m)}</option>)}
-            </select>
+        {k === 'academic' && (
+          <Field label={t('months_in_year')}>
+            <input inputMode="numeric" className="fld" value={f.academic.months} onChange={(e) => set('academic', 'months', num(e.target.value))} aria-label={t('months_in_year')} />
           </Field>
         )}
-        <div>
-          <div className="text-sm font-semibold text-slate-700 mb-1.5">{t('amount_per_class')}</div>
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-            {classes.map((c) => (
-              <label key={c.id} className="block">
-                <span className="block text-xs text-slate-500 mb-1">{t('cls' + c.id)}</span>
-                <span className="relative block">
-                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">₹</span>
-                  <input inputMode="numeric" className="fld pl-7" value={f.amounts[c.id] ?? ''} placeholder="0" onChange={(e) => set('amounts', { ...f.amounts, [c.id]: e.target.value.replace(/\D/g, '') })} />
-                </span>
-              </label>
-            ))}
-          </div>
-          <p className="text-xs text-slate-500 mt-1.5">{t('amount_help')}</p>
+      </div>
+      {k === 'academic' && <Field label={t('fee_plan')}><Seg val={f.academic.plan} on={(v) => set('academic', 'plan', v)} opts={[['yearly', t('plan_yearly')], ['monthly', t('plan_monthly')]]} /></Field>}
+      <div>
+        <div className="text-xs font-semibold text-slate-500 mb-1.5">{t('amount_per_class')}</div>
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+          {classes.map((c) => (
+            <label key={c.id} className="block">
+              <span className="flex items-center justify-between text-xs text-slate-500 mb-1"><span>{t('cls' + c.id)}</span>
+                {f[k].amounts[c.id] !== '' && <button type="button" onClick={() => setAmt(k, c.id, '')} className="text-rose-600 font-semibold" aria-label={`${t('clear')} ${t('cls' + c.id)}`}>{t('clear')}</button>}
+              </span>
+              <span className="relative block"><span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">₹</span>
+                <input inputMode="numeric" className="fld pl-7" value={f[k].amounts[c.id]} placeholder={f[k].amount || '0'} onChange={(e) => setAmt(k, c.id, num(e.target.value))} aria-label={`${t('fk_' + k)} — ${t('cls' + c.id)}`} /></span>
+            </label>
+          ))}
         </div>
-        <div className="flex gap-2 justify-end"><Btn kind="ghost" on={onClose}>{t('cancel')}</Btn><Btn type="submit">{t('save')}</Btn></div>
-      </form>
-    </Modal>
+        <p className="text-xs text-slate-500 mt-1.5">{t('class_amount_help')}</p>
+      </div>
+    </div>
   );
-}
-
-function FeeCategories() {
-  const { state, dispatch, t, tx, toast } = useApp();
-  const [edit, setEdit] = useState(undefined);
-  const [armed, tap] = useArm();
-  const all = state.settings.fee_categories || [];
-  const used = (id) => state.payments.some((p) => (p.cat || 'tuition') === id);
-  const remove = (fc) => tap(fc.id, async () => {
-    const next = used(fc.id) ? all.map((x) => (x.id === fc.id ? { ...x, active: false } : x)) : all.filter((x) => x.id !== fc.id);
-    if (await dispatch({ type: 'SETTING_SAVE', key: 'fee_categories', value: next })) toast(used(fc.id) ? t('archived') : t('removed'));
-  });
-  const restore = async (fc) => { if (await dispatch({ type: 'SETTING_SAVE', key: 'fee_categories', value: all.map((x) => (x.id === fc.id ? { ...x, active: true } : x)) })) toast(t('saved')); };
   return (
     <Card c="p-5">
-      <H right={<Btn c="!min-h-[38px]" on={() => setEdit(null)}><Icon n="plus" s={15} />{t('add_fee')}</Btn>}>{t('fee_cats')}</H>
-      <ul className="divide-y divide-slate-100">
-        {all.map((fc) => (
-          <Row key={fc.id} title={tx(fc.name)} armed={armed === fc.id}
-            sub={classList().filter((c) => fc.amounts?.[c.id]).map((c) => `${t('cls' + c.id)} ${money(fc.amounts[c.id])}`).join(' · ') || '—'}
-            badges={fc.active === false
-              ? <button onClick={() => restore(fc)} className="text-xs font-semibold text-navy-600 px-2 min-h-[36px]">{t('archived')} · {t('restore')}</button>
-              : <Badge k={fc.kind === 'monthly' ? 'blue' : 'yellow'}>{fc.kind === 'monthly' ? t('kind_monthly') : t('kind_once')}</Badge>}
-            onEdit={() => setEdit(fc)} delLabel={t('del')} onDelete={fc.active === false ? null : () => remove(fc)} />
-        ))}
-      </ul>
-      {!all.length && <Empty />}
-      {edit !== undefined && <FeeForm fc={edit} onClose={() => setEdit(undefined)} />}
+      <H>{t('fee_defaults')}</H>
+      <form onSubmit={save} className="space-y-4" noValidate>
+        {block('academic')}
+        {block('fund')}
+        {err && <p className="text-sm text-rose-600">{err}</p>}
+        <p className="text-xs text-slate-500">{t('fee_defaults_help')}{own ? ` ${own} ${t('own_targets_n')}` : ''}</p>
+        <div className="flex gap-2 justify-end"><Btn kind="ghost" on={() => setF(init())}>{t('undo_changes')}</Btn><Btn type="submit">{t('save')}</Btn></div>
+      </form>
     </Card>
   );
 }
@@ -544,7 +527,7 @@ export function Settings() {
       <Card c="p-5"><H>{t('n_fest')}</H><LiveSwitch /></Card>
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-5 items-start">
         <div className="space-y-5"><AcademicSetup key={state.settings.academic_year} /><PeriodTimes /><AdmissionYear /><Classes /></div>
-        <div className="space-y-5"><Promote /><Subjects /><FeeCategories /></div>
+        <div className="space-y-5"><Promote /><Subjects /><FeeDefaults key={JSON.stringify(state.settings.fee_setup || {})} /></div>
       </div>
     </div>
   );

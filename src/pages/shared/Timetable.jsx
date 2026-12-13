@@ -72,6 +72,10 @@ export function Timetable({ sid }) {
             {(teachers || []).map((n) => <option key={n} value={n}>{n}</option>)}
             {edit[k].teacher && teachers && !teachers.includes(edit[k].teacher) && <option value={edit[k].teacher}>{edit[k].teacher} {t('teacher_not_listed')}</option>}
           </select>
+          {(edit[k].sub || edit[k].teacher) && (
+            <button type="button" onClick={() => setEdit((o) => ({ ...o, [k]: { sub: '', teacher: '' } }))} aria-label={`${t('tt_clear_slot')} — ${dayName(wd, loc)} P${p}`}
+              className="w-full min-h-[28px] rounded-lg text-[11px] font-semibold text-rose-600 hover:bg-rose-50 inline-flex items-center justify-center gap-1"><Icon n="x" s={12} />{t('tt_clear_slot')}</button>
+          )}
         </div>
       );
     }

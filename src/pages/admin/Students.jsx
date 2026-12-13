@@ -5,12 +5,11 @@ import { useState } from 'react';
 import { Icon } from '../../components/Icon.jsx';
 import { Remarks } from '../../components/Remarks.jsx';
 import { PointsHistory, PointsPanel } from '../../components/points.jsx';
-import { CollectModal, FeeMonths, ReceiptList, ReceiptModal } from '../../components/fees.jsx';
+import { FeeBadge, StudentFees } from '../../components/fees.jsx';
 import { Avatar, Badge, Btn, Card, Empty, Modal, SBadge, Seg, WaBtn } from '../../components/ui.jsx';
 import { useApp, useFmt } from '../../context.js';
-import { feeMsg } from '../../lib/messages.js';
 import { TODAY, uid } from '../../lib/utils.js';
-import { dayMark, dayStat, examRows, examsWith, feeOf } from '../../store/selectors.js';
+import { dayMark, dayStat, examRows, examsWith, accountOf } from '../../store/selectors.js';
 import { ProgressCardButton } from '../../components/ProgressCard.jsx';
 import { StudentForm } from '../../components/StudentForm.jsx';
 import { ConfirmDelete } from '../../components/ConfirmDelete.jsx';
@@ -24,7 +23,7 @@ export function DeleteStudent({ s, onClose, onDone }) {
   const details = [
     [t('del_att'), Object.values(state.attendance).filter((r) => id in r).length],
     [t('del_marks'), Object.values(state.marks).reduce((n, m) => n + Object.keys(m[id] || {}).length, 0)],
-    [t('del_pay'), state.payments.filter((p) => p.sid === id).length],
+    [t('del_pay'), (state.feePays || []).filter((p) => p.sid === id).length],
     [t('del_points'), (state.points || []).filter((p) => p.sid === id).length],
     [t('del_remarks'), state.remarks.filter((r) => r.sid === id).length],
     [t('del_notifs'), (state.notifications || []).filter((x) => x.sid === id).length],
@@ -65,7 +64,7 @@ export function Students() {
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-3">
         {list.map((s) => {
             const a = D.attPct(s.id);
-            const fe = feeOf(s, D.paid);
+            const fe = accountOf(state, s, 'academic');
             return (
               <div key={s.id} className="relative bg-white rounded-2xl border border-slate-200/80 hover:border-navy-300 hover:shadow-md transition">
               {(canEdit || canManage) && (
@@ -83,7 +82,7 @@ export function Students() {
                     <Badge k={a == null ? "gray" : a >= 90 ? "green" : a >= 75 ? "yellow" : "red"}>
                       {a == null ? "—" : a + "%"}
                     </Badge>
-                    <SBadge st={fe.overall} />
+                    <FeeBadge st={fe.status} />
                   </div>
                 </div>
               </button>
@@ -108,11 +107,9 @@ export function StudentProfile({ sid, onClose }) {
   const [tab, setTab] = useState("info");
   const [editing, setEditing] = useState(false);
   const [rm, setRm] = useState("");
-  const [pay, setPay] = useState(false);
-  const [rc, setRc] = useState(null);
   if (!s) return null;
   const a = D.attStat(s.id);
-  const fe = feeOf(s, D.paid);
+  const fe = accountOf(state, s, 'academic');
   const exs = examsWith(state, s.id);
   const onPhoto = (e) => {
     const file = e.target.files[0];
@@ -154,7 +151,7 @@ export function StudentProfile({ sid, onClose }) {
           <div className="text-sm text-slate-500">{t("cls" + s.cls)} · {t("roll")} {s.roll}{s.adm_no ? " · " + s.adm_no : ""}</div>
           <div className="flex gap-1.5 mt-2 flex-wrap">
             <Badge k="blue">{t("att_pct")} {a.pct == null ? "—" : a.pct + "%"}</Badge>
-            <SBadge st={fe.overall} />
+            <FeeBadge st={fe.status} />
             {s.batch && (<Badge k="yellow">{s.batch + " " + t("batch_word")}</Badge>)}
           </div>
         </div>
@@ -264,14 +261,7 @@ export function StudentProfile({ sid, onClose }) {
           </div>
         )}
       {tab === "fee" && (
-          <div>
-            <FeeMonths fe={fe} />
-            <div className="flex gap-2 flex-wrap mt-4">
-              {canEdit && fe.dueItems.length > 0 && (<Btn on={() => setPay(true)}><Icon n="wallet" s={16} />{t("collect")}</Btn>)}
-              {canEdit && fe.dueItems.length > 0 && (<WaBtn phone={waNumber(s)} label={t("reminder")} text={feeMsg(lang, s, fe, f)} />)}
-            </div>
-            <ReceiptList sid={s.id} onOpen={setRc} />
-          </div>
+          <StudentFees s={s} />
         )}
       {tab === "pts" && (
         <div className="space-y-4">
@@ -294,13 +284,6 @@ export function StudentProfile({ sid, onClose }) {
             <Remarks sid={s.id} />
           </div>
         )}
-      {pay && (
-          <CollectModal s={s} onClose={() => setPay(false)} onDone={(no) => {
-              setPay(false);
-              setRc(no);
-            }} />
-        )}
-      {rc && (<ReceiptModal no={rc} onClose={() => setRc(null)} />)}
       {editing && <StudentForm student={s} onClose={() => setEditing(false)} onSaved={() => setEditing(false)} />}
       {deleting && <DeleteStudent s={s} onClose={() => setDeleting(false)} onDone={onClose} />}
     </Modal>

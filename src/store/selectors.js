@@ -1,32 +1,44 @@
 // Derived values: grades, ranks, fee status, class averages, attendance per day.
 import { CURM, FEE_MONTHS } from '../data/constants.js';
-import { admissionYear, examCat, examMax, examSetup, exams, feeCats, findExam, periodCount, subjects } from '../lib/school.js';
+import { academicYear, admissionYear, examCat, examMax, examSetup, exams, feeDefault, feeSetup, findExam, periodCount, subjects } from '../lib/school.js';
 
 export const gradeOf = (p) => p >= 90 ? "A+" : p >= 80 ? "A" : p >= 70 ? "B+" : p >= 60 ? "B" : p >= 50 ? "C+" : p >= 40 ? "C" : p >= 30 ? "D+" : p >= 20 ? "D" : "E";
 
 // Fees: every fee category (monthly or one-time) that has an amount for the student's class.
 // paid = Set of "studentId|category|month" ("once" as the month for one-time fees).
 // Students who join in the coming admission year owe nothing in the current year.
-export function feeOf(s, paid) {
-  if (s.batch && String(s.batch) === String(admissionYear())) return { items: [], dueItems: [], overall: "na", due: 0 };
-  const items = [];
-  feeCats().forEach((c) => {
-    const amount = +c.amounts?.[s.cls] || 0;
-    if (!amount) return;
-    if (c.kind === "monthly") {
-      // a monthly fee applies from its start month (fees added mid-year don't create back-dues)
-      FEE_MONTHS.filter((m) => !c.from || m >= c.from).forEach((m) => items.push({ cat: c.id, m, amount, st: paid.has(`${s.id}|${c.id}|${m}`) ? "paid" : m < CURM ? "overdue" : m === CURM ? "pending" : "upcoming" }));
-    } else {
-      items.push({ cat: c.id, m: "once", amount, st: paid.has(`${s.id}|${c.id}|once`) ? "paid" : "pending" });
-    }
-  });
-  const dueItems = items.filter((x) => x.st === "overdue" || x.st === "pending");
-  return {
-    items, dueItems,
-    due: dueItems.reduce((a, x) => a + x.amount, 0),
-    overall: !items.length ? "na" : items.some((x) => x.st === "overdue") ? "overdue" : dueItems.length ? "pending" : "paid",
-  };
+// ── fees: Academic Fee & SPARENZA Fest Fund ──
+// account = target (the student's own amount, else the class/general default) and installments.
+//   paid    = sum of installments this academic year
+//   balance = what is still to pay (never below 0); extra = paid beyond the target
+//   monthly plan: due now = target × months so far ÷ months − paid
+// status: paid · ontrack (monthly plan, up to date) · partial · pending · overdue · na (not charged)
+export function accountOf(state, s, kind) {
+  const year = academicYear();
+  const pays = (state.feePays || []).filter((p) => p.sid === s.id && p.kind === kind && (!p.year || p.year === year))
+    .sort((a, b) => b.date.localeCompare(a.date) || String(b.no || '').localeCompare(String(a.no || '')));
+  const own = state.feeTargets?.[`${kind}|${s.id}`];
+  const newBatch = s.batch && String(s.batch) === String(admissionYear());
+  const setup = feeSetup()[kind];
+  const target = newBatch ? 0 : own?.amount != null ? +own.amount : feeDefault(kind, s.cls);
+  const plan = kind === 'academic' ? own?.plan || setup.plan || 'yearly' : 'yearly';
+  const paid = pays.reduce((a, p) => a + (+p.amount || 0), 0);
+  const balance = Math.max(target - paid, 0);
+  const extra = Math.max(paid - target, 0);
+  const months = Math.max(1, Math.min(+setup.months || FEE_MONTHS.length, FEE_MONTHS.length));
+  const elapsed = Math.min(months, FEE_MONTHS.indexOf(CURM) + 1 || months);
+  const expected = plan === 'monthly' ? Math.round((target * elapsed) / months) : target;
+  const before = plan === 'monthly' ? Math.round((target * (elapsed - 1)) / months) : 0;
+  const perMonth = plan === 'monthly' ? Math.round(target / months) : 0;
+  const dueNow = Math.min(balance, Math.max(expected - paid, 0));
+  let status;
+  if (!target) status = paid ? 'paid' : 'na';
+  else if (!balance) status = 'paid';
+  else if (plan === 'monthly') status = paid < before ? 'overdue' : paid < expected ? 'pending' : 'ontrack';
+  else status = paid ? 'partial' : 'pending';
+  return { kind, target, plan, own: !!own, paid, balance, extra, dueNow, perMonth, months, elapsed, status, pays };
 }
+export const feesOf = (state, s) => ({ academic: accountOf(state, s, 'academic'), fund: accountOf(state, s, 'fund') });
 
 // Subjects of one exam for a class, in this order of preference:
 //  1. the subjects set up for this exam & class (Manage exams),

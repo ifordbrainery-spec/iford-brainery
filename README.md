@@ -133,7 +133,7 @@ the WhatsApp number when one is set.
 
 Existing database? Run `supabase/upgrade-003-committee-student-details.sql` once.
 
-### Settings (admin) — classes, admission year, subjects, fee categories
+### Settings (admin) — classes, admission year, subjects, fee & fund defaults
 
 *Admin → Settings* changes the app without touching code:
 
@@ -145,10 +145,10 @@ Existing database? Run `supabase/upgrade-003-committee-student-details.sql` once
 - **Subjects** — add/rename/remove. Marks entry shows the current subjects; an exam that already has
   marks keeps its own subjects, so old results never change. Removing a subject that has marks
   archives it (it can be restored).
-- **Fee categories** — monthly (with a start month, so a fee added mid-year doesn't create
-  back-dues) or one-time, with an amount per class (leave a class empty if it doesn't apply).
-  Fees, reminders, receipts and parent notifications all list the items by category.
-  A category that already has payments is archived instead of deleted.
+- **Fee & fund defaults** — the Academic Fee (₹5,000 a year by default, yearly or monthly plan,
+  number of months) and the SPARENZA Fest Fund (₹5,000 by default), each with an optional own amount
+  per class (empty = the default, 0 = not charged). See Upgrade 013. (The old monthly fee categories
+  were replaced by these two accounts; their past payments were copied over.)
 
 Data: tables `classes`, `app_settings` (`admission_year`, `subjects`, `fee_categories`) and
 `point_categories`. Read access is public for classes/settings (the admission form needs them);
@@ -201,6 +201,68 @@ decides which rows each person sees.
 New tables: `exams`, `exam_subjects`, `timetable`. New columns: `posts.link` and `posts.pinned`.
 New settings: `academic_year`, `attendance_mode`, `periods`. Attendance now allows period 0 (the whole
 day) and status `E` (leave), and `marks.exam_id` now references `exams`.
+
+### Upgrade 013 — Edit & delete everywhere, minus points, Academic Fee + SPARENZA Fest Fund
+
+**Points & ranking**
+- Each student's panel has two modes: **Add points (+)** and **Deduct / Minus points (−)**. In deduct
+  mode, choose −1 / −2 / −3 / −5 / −10 or type a number, and write a reason (required). Tapping an
+  activity in that mode takes its points away.
+- After every award a strip offers **Undo** at once.
+- Adding the same activity for the same student twice on the same day asks
+  **"Already added today — add anyway?"**.
+- Every point entry shows the activity, + / − points, the date and **Added by**, with ✏️ **Edit**
+  (activity, + / −, points, reason, date) and 🗑️ **Delete / Undo** (with a confirmation). The total and
+  class ranking update at once.
+- **Full history** shows all of a student's entries with + / − totals. *Recent entries* is the feed
+  for everyone, filterable by class, + / − and name.
+
+**Fees: Academic Fee and SPARENZA Fest Fund** (two separate accounts per student and academic year)
+- **Targets:**
+  - Default ₹5,000 each (Settings → Fee & fund defaults), optionally per class.
+  - A student can have their own target. The Academic Fee can be paid **yearly** or **monthly** (target ÷ months, with "due now").
+- **Payments:** each payment is an installment of any amount, with date, method (cash, UPI, bank, cheque, other) and remarks, and gets a receipt number.
+  - ✏️ edits or 🗑️ deletes any installment (with a confirmation).
+  - **Paid**, **Balance** and **Extra** (paid beyond the target) are always worked out again.
+- **Fees page:** separate tabs for the two accounts, totals, and filters (Balance / Fully paid / Extra).
+  Clicking a student opens their full payment history. The student profile has the same view.
+- **Parents and students** see both accounts with every installment and receipt, read-only.
+
+**Edit (✏️) and Delete (🗑️) in every module.** Every delete asks in a confirmation dialog first.
+- **Student directory:** edit all fields; delete a student with everything linked to them.
+- **Attendance:** change any P / L / A / LV mark on any date, or **Clear attendance** for one period
+  or the whole day (parents' absence alerts are corrected too).
+- **Marks & exams:**
+  - Edit and delete exams of both streams. An exam that has marks can be deleted too; the dialog says how many marks go with it.
+  - Edit any mark, or 🗑️ clear one student's marks for the exam. A teacher only clears their own subjects.
+  - Subjects are edited and deleted in Settings.
+- **Fees & SPARENZA Fest Fund:** see above.
+- **Timetable:** edit any slot, or ✕ **Clear slot**.
+- **Homework & notices:** ✏️ edit (the form switches to edit mode) and 🗑️ delete.
+- **Teacher remarks:** ✏️ edit and 🗑️ delete on the student profile.
+- **SPARENZA Fest:** editions, teams, categories, programs, participants, entries and results can all be edited and deleted.
+- **2027 admissions:** ✏️ edit an application (all fields) and 🗑️ delete it.
+- **Teachers / Users & logins:** edit details, classes, subjects and password; delete accounts.
+- **Settings:** classes, subjects, fee & fund defaults.
+
+**Never fails silently.** An edit or delete that the database quietly skips (for example, a teacher
+changing a class that isn't theirs) is reported as "couldn't save", and the screen reloads the real data.
+
+**Existing database?** Run `supabase/upgrade_013_edit_delete_everywhere.sql` once. It is safe to run twice.
+- **Fee tables:** it creates `fee_payments`, `fest_fund_payments` and `fee_targets`, with row-level security.
+  Admin and teachers can change them; parents can read their own child's rows.
+- **Old payments:** everything in `payments` is **copied** into `fee_payments` as Academic Fee
+  installments (same receipt no., date and method). The old table is not changed.
+- **Notifications:** parent notifications follow edits and deletes of points, remarks, marks and fee installments.
+- **Exams:** deleting an exam deletes its marks first.
+- **GRANTs:** select / insert / update / delete on every table for signed-in users. Row-level security still
+  decides the rows: teachers keep to their own classes and subjects for attendance, marks and timetable;
+  only admins change classes, settings and logins.
+- **anon:** gets only what the public pages need (read classes & settings, send an admission form,
+  read the SPARENZA scoreboard while it is live). Profiles, fees and marks are never public.
+
+A fresh `schema.sql` already includes all of this as section 16. Run it before `npm run seed --force` on
+an existing database.
 
 ### Upgrade 012 — Working week: Saturday – Thursday, Friday holiday
 
@@ -431,6 +493,7 @@ supabase/upgrade_009_roles_teachers.sql   4 roles (committee removed), teachers'
 supabase/upgrade_010_delete_students_classes.sql   delete a student / an unused class safely
 supabase/upgrade_011_exam_streams.sql              Kitab Exam / School Exam categories and types
 supabase/upgrade_012_working_week.sql              Saturday–Thursday week (Friday holiday), teacher names for the timetable
+supabase/upgrade_013_edit_delete_everywhere.sql    edit & delete everywhere, Academic Fee + SPARENZA Fest Fund, GRANTs
 supabase/functions/admin-users/   Edge Function: create login, reset password, remove login
 scripts/seed.mjs          loads the sample data into Supabase
 ```
@@ -447,7 +510,7 @@ To add a feature: add an action in `store/reducer.js`, its database write in
 - **WhatsApp alerts** open WhatsApp with the message ready to send (`wa.me` link) — someone still
   taps Send. Fully automatic messages need the WhatsApp Business API (a paid provider such as
   Meta Cloud API or Twilio) called from a Supabase Edge Function.
-- **Classes, subjects, fee categories, admission year and point activities** are managed in the app
+- **Classes, subjects, fee & fund defaults, admission year and point activities** are managed in the app
   (Settings / Points pages). Still in code (`src/data/constants.js`): academic-year months
   (June–March), exam calendar and period times.
 - **Receipt numbers** (`MH/26-27/0001`) come from a database sequence, so two people collecting

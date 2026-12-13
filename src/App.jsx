@@ -180,7 +180,7 @@ function Shell({ initial, lang, setLang, fixedRole, profile, onSignOut }) {
     if (input.type === 'RESET' && REMOTE) return null;
     let a = prepareAction(stateRef.current, input);
     try {
-      if (a.type === 'PAY') a = { ...a, no: await DataService.nextReceiptNo(stateRef.current) };
+      if (a.type === 'FEE_PAY_SAVE' && !a.p.no && !(stateRef.current.feePays || []).some((p) => p.id === a.p.id)) a = { ...a, p: { ...a.p, no: await DataService.nextReceiptNo(stateRef.current) } };
       rawDispatch(a);
       await DataService.apply(a);
       return a;
@@ -195,13 +195,12 @@ function Shell({ initial, lang, setLang, fixedRole, profile, onSignOut }) {
   const D = useMemo(() => {
     const byId = {};
     state.students.forEach((s) => { byId[s.id] = s; });
-    const paid = new Set(state.payments.map((p) => `${p.sid}|${p.cat || 'tuition'}|${p.month}`));
     // Attendance per student per day: the daily mark (period 0) wins, otherwise the periods decide.
     const days = buildDays(state.attendance);
     const dset = new Set();
     Object.values(days.byStudent).forEach((m) => Object.keys(m).forEach((d) => dset.add(d)));
     const attStat = (id, ym) => attPct(Object.entries(days.byStudent[id] || {}).filter(([d]) => !ym || d.startsWith(ym)).map(([, v]) => v));
-    return { byId, paid, days: [...dset].filter((d) => !isHoliday(d)).sort(), // school days: Saturday – Thursday (Friday is the weekly holiday)
+    return { byId, days: [...dset].filter((d) => !isHoliday(d)).sort(), // school days: Saturday – Thursday (Friday is the weekly holiday)
       dayOf: (id, d) => days.byStudent[id]?.[d] || null, classDay: days.classDay, attStat, attPct: (id) => attStat(id).pct };
   }, [state]);
 

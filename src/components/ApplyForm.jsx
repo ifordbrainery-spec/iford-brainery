@@ -5,10 +5,11 @@ import { Btn, Field } from './ui.jsx';
 import { useApp } from '../context.js';
 import { TODAY, uid } from '../lib/utils.js';
 
-export function ApplyForm({ onDone }) {
-  const { dispatch, t, toast } = useApp();
+// app = an existing application to edit (staff, ✏️ on the 2027 admissions page); otherwise a new one
+export function ApplyForm({ onDone, app }) {
+  const { dispatch, t, tx, toast } = useApp();
   const blank = { name: "", cls: classIds()[0] || "", prev: "", dob: "", parent: "", phone: "", address: "" };
-  const [fm, setFm] = useState(blank);
+  const [fm, setFm] = useState(() => (app ? { name: tx(app.name), cls: app.cls, prev: app.prev || "", dob: app.dob || "", parent: tx(app.parent), phone: app.phone || "", address: tx(app.address) } : blank));
   const [err, setErr] = useState({});
   const [ok, setOk] = useState(false);
   const set = (k, v) => setFm({ ...fm, [k]: v });
@@ -16,11 +17,16 @@ export function ApplyForm({ onDone }) {
     e.preventDefault();
     const er = {};
     ["name", "prev", "dob", "parent", "phone", "address"].forEach((k) => {
-      if (!fm[k].trim()) er[k] = t("required");
+      if (!String(fm[k] || "").trim()) er[k] = t("required");
     });
     if (fm.phone && fm.phone.replace(/\D/g, "").length < 10) er.phone = t("required");
     setErr(er);
     if (Object.keys(er).length) return;
+    if (app) {
+      const saved = await dispatch({ type: "APP_SAVE", app: { ...app, ...fm, name: fm.name.trim(), parent: fm.parent.trim(), address: fm.address.trim(), prev: fm.prev.trim() } });
+      if (saved) { toast(t("saved")); onDone && onDone(); }
+      return;
+    }
     const done = await dispatch({ type: "APP", app: { id: "a" + uid(), ...fm, name: fm.name.trim(), status: "applied", date: TODAY, enrolled: null, year: admissionYear() } });
     if (!done) return;
     setFm(blank);
@@ -62,7 +68,7 @@ export function ApplyForm({ onDone }) {
         </Field>
       </div>
       <div className="sm:col-span-2">
-        <Btn type="submit" c="w-full sm:w-auto"><Icon n="check" s={16} />{t("submit")}</Btn>
+        <Btn type="submit" c="w-full sm:w-auto"><Icon n="check" s={16} />{app ? t("save") : t("submit")}</Btn>
       </div>
     </form>
   );

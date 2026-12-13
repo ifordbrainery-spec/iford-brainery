@@ -39,3 +39,16 @@ export function ConfirmDelete({ title, question, details = [], note, confirmLabe
     </Modal>
   );
 }
+
+// const [ask, dialog] = useConfirm();  …  ask(question, async () => …)  …  {dialog}
+// Opens the "Are you sure?" dialog; run() is called only after "Delete" is pressed.
+export function useConfirm() {
+  const { t } = useApp();
+  const [c, setC] = useState(null);
+  const ask = (question, run, opts = {}) => setC({ question, run, ...opts });
+  const dialog = c && (
+    <ConfirmDelete title={c.title || t('del')} question={c.question} details={c.details} note={c.note} confirmLabel={c.confirmLabel}
+      onClose={() => setC(null)} onConfirm={async () => { const r = await c.run(); return r !== false && r !== null; }} />
+  );
+  return [ask, dialog];
+}

@@ -31,7 +31,7 @@ if (count > 0 && !force) {
 }
 if (force) {
   // children first (foreign keys)
-  for (const t of ['student_private', 'notifications', 'points', 'homework_done', 'attendance', 'marks', 'payments', 'remarks', 'applicants', 'posts', 'students']) {
+  for (const t of ['student_private', 'notifications', 'points', 'homework_done', 'attendance', 'marks', 'payments', 'fee_payments', 'fest_fund_payments', 'fee_targets', 'remarks', 'applicants', 'posts', 'students']) {
     const { error } = await db.from(t).delete().not('created_at', 'is', null);
     if (error) throw new Error(`clear ${t}: ${error.message}`);
   }
@@ -79,6 +79,11 @@ const mk = [];
 for (const [exam, bySt] of Object.entries(s.marks)) for (const [sid, o] of Object.entries(bySt)) for (const [subject, marks] of Object.entries(o)) mk.push({ exam_id: exam, student_id: sid, subject, marks });
 await insert('marks', mk);
 await insert('payments', s.payments.map((p) => ({ receipt_no: p.no, student_id: p.sid, category: p.cat || 'tuition', month: p.month, amount: p.amount, paid_on: p.date, mode: p.mode })));
+// Academic Fee & SPARENZA Fest Fund installments, and students' own targets (upgrade 013)
+const feeRow = (p) => ({ id: p.id, student_id: p.sid, amount: p.amount, paid_on: p.date, method: p.mode, remarks: p.remarks || null, receipt_no: p.no, academic_year: p.year, author: p.by || null });
+await insert('fee_payments', s.feePays.filter((p) => p.kind === 'academic').map(feeRow));
+await insert('fest_fund_payments', s.feePays.filter((p) => p.kind === 'fund').map(feeRow));
+await insert('fee_targets', Object.entries(s.feeTargets || {}).map(([k, v]) => ({ kind: k.split('|')[0], student_id: k.split('|')[1], academic_year: s.settings.academic_year || '2026-27', amount: v.amount, plan: v.plan })));
 await insert('points', s.points.map((p) => ({ id: p.id, student_id: p.sid, delta: p.delta, category: p.cat, title: p.title || null, reason: p.reason, date: p.date, author: p.by })));
 await insert('remarks', s.remarks.map((r) => ({ id: r.id, student_id: r.sid, author: r.by, date: r.date, text: r.text })));
 // SPARENZA fest (demo edition with teams, programs, chest numbers and results)

@@ -1,5 +1,5 @@
 // Small shared UI pieces: badges, cards, buttons, modal, form field, avatar, logo.
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import logoUrl from '../assets/logo.png';
 import { Icon } from './Icon.jsx';
 import { useApp } from '../context.js';
@@ -50,13 +50,19 @@ export const Avatar = ({ name, photo, size = 40 }) => {
   );
 };
 
-// Escape closes the top-most dialog
+// Escape closes only the top-most dialog (dialogs can open on top of each other,
+// e.g. a payment's receipt over the student's fee history)
+const openDialogs = [];
 function useEscape(onClose) {
+  const ref = useRef(onClose);
+  ref.current = onClose;
   useEffect(() => {
-    const k = (e) => { if (e.key === 'Escape') onClose?.(); };
+    const me = {};
+    openDialogs.push(me);
+    const k = (e) => { if (e.key === 'Escape' && openDialogs[openDialogs.length - 1] === me) { e.stopImmediatePropagation(); ref.current?.(); } };
     window.addEventListener('keydown', k);
-    return () => window.removeEventListener('keydown', k);
-  }, [onClose]);
+    return () => { window.removeEventListener('keydown', k); const i = openDialogs.indexOf(me); if (i >= 0) openDialogs.splice(i, 1); };
+  }, []);
 }
 const ModalBox = ({ onClose, title, children, wide }) => { useEscape(onClose); return (
   <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-navy-900/50 sm:p-4" onClick={onClose}>

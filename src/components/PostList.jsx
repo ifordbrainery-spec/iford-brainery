@@ -1,6 +1,7 @@
 // Notices, homework and study material (with optional link and pin). Pinned items come first.
 import { Icon } from './Icon.jsx';
 import { Badge, Empty } from './ui.jsx';
+import { useConfirm } from './ConfirmDelete.jsx';
 import { useApp, useFmt } from '../context.js';
 import { TODAY } from '../lib/utils.js';
 
@@ -10,10 +11,16 @@ export const postsFor = (posts, cls, types) => sortPosts(posts.filter((p) => (p.
 
 const safeLink = (u) => (/^https?:\/\//i.test(u || '') ? u : null);
 
-export function PostList({ posts, canDel, sid }) {
-  const { state, dispatch, t, tx } = useApp();
+export function PostList({ posts, canDel, sid, onEdit }) {
+  const { state, dispatch, t, tx, toast } = useApp();
   const f = useFmt();
+  const [ask, confirmDialog] = useConfirm();
   if (!posts.length) return <Empty />;
+  const del = (p) => ask(`${t('del')} ${t(p.type).toLowerCase()} “${tx(p.title)}”?`, async () => {
+    const ok = await dispatch({ type: 'DEL_POST', id: p.id });
+    if (ok) toast(t('removed'));
+    return !!ok;
+  }, { title: t('del_post_t') });
   const ic = { homework: 'book', notice: 'megaphone', material: 'file' };
   const col = { homework: 'bg-navy-50 text-navy-600', notice: 'bg-amber-50 text-amber-700', material: 'bg-teal-50 text-teal-700' };
   return (
@@ -52,12 +59,14 @@ export function PostList({ posts, canDel, sid }) {
             {canDel && (
               <div className="flex flex-col gap-1 shrink-0">
                 <button onClick={() => dispatch({ type: 'POST_PIN', id: p.id, pinned: !p.pinned })} aria-label={p.pinned ? t('unpin') : t('pin')} title={p.pinned ? t('unpin') : t('pin')} className={'w-10 h-10 grid place-items-center rounded-xl ' + (p.pinned ? 'text-amber-600 bg-amber-50' : 'text-slate-400 hover:text-amber-600 hover:bg-amber-50')}><Icon n="pin" s={16} /></button>
-                <button onClick={() => dispatch({ type: 'DEL_POST', id: p.id })} aria-label={t('del')} className="w-10 h-10 grid place-items-center rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50"><Icon n="trash" s={17} /></button>
+                {onEdit && <button onClick={() => onEdit(p)} aria-label={`${t('edit')} — ${tx(p.title)}`} title={t('edit')} className="w-10 h-10 grid place-items-center rounded-xl text-slate-400 hover:text-navy-700 hover:bg-navy-50"><Icon n="edit" s={16} /></button>}
+                <button onClick={() => del(p)} aria-label={`${t('del')} — ${tx(p.title)}`} title={t('del')} className="w-10 h-10 grid place-items-center rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50"><Icon n="trash" s={17} /></button>
               </div>
             )}
           </li>
         );
       })}
+      {confirmDialog}
     </ul>
   );
 }

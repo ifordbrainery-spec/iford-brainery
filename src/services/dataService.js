@@ -13,7 +13,7 @@
 import { supabase } from './supabaseClient.js';
 import { makeSeed } from '../data/sampleData.js';
 
-const KEY = 'mhib-proto-v11';
+const KEY = 'mhib-proto-v12';
 
 const LocalService = {
   mode: 'local',
@@ -22,7 +22,7 @@ const LocalService = {
       const raw = localStorage.getItem(KEY);
       if (raw) {
         const o = JSON.parse(raw);
-        if (o && o.v === 11) return o;
+        if (o && o.v === 12) return o;
       }
     } catch (e) { /* storage unavailable */ }
     return makeSeed();
@@ -55,6 +55,12 @@ async function fetchAll(table) {
 }
 
 const check = ({ error }) => { if (error) throw error; };
+// For an edit or delete of one record: Supabase returns no error when row-level security quietly
+// skips the row, so ask for the changed rows back and treat "nothing changed" as a failure.
+const must = ({ error, data }) => {
+  if (error) throw error;
+  if (Array.isArray(data) && !data.length) throw new Error('Nothing was changed — the record is gone or this account may not change it (run supabase/upgrade_013_edit_delete_everywhere.sql).');
+};
 
 const studentRow = (s) => ({
   id: s.id, class: s.cls, roll: s.roll, name: s.name, dob: s.dob || null, blood: s.blood,
@@ -71,6 +77,16 @@ const examRow = (e) => ({ id: e.id, exam_category: e.cat === 'kitab' ? 'kitab' :
 const applicantRow = (a) => ({
   id: a.id, name: a.name, class: a.cls, prev_school: a.prev, dob: a.dob || null, parent: a.parent,
   phone: a.phone, address: a.address, status: a.status, applied_on: a.date, year: a.year || null,
+});
+// ── fees: Academic Fee & SPARENZA Fest Fund ──
+const FEE_TABLE = { academic: 'fee_payments', fund: 'fest_fund_payments' };
+const feePayRow = (p) => ({
+  id: p.id, student_id: p.sid, amount: p.amount, paid_on: p.date, method: p.mode, remarks: p.remarks || null,
+  receipt_no: p.no || null, academic_year: p.year || null, author: p.by || null,
+});
+const feePayFromRow = (kind) => (r) => ({
+  id: r.id, kind, sid: r.student_id, amount: r.amount, date: r.paid_on, mode: r.method, remarks: r.remarks,
+  no: r.receipt_no, year: r.academic_year, by: r.author, legacy: r.legacy || null,
 });
 const pointFromRow = (r) => ({ id: r.id, sid: r.student_id, delta: r.delta, cat: r.category, title: r.title, reason: r.reason, date: r.date, by: r.author });
 const notifFromRow = (r) => ({ id: r.id, sid: r.student_id, kind: r.kind, data: r.data, at: r.created_at, key: r.dedupe_key });
@@ -123,6 +139,11 @@ const SupabaseService = {
       fetchAll('classes'), fetchAll('app_settings'), fetchAll('point_categories'),
       fetchAll('exams'), fetchAll('exam_subjects'), fetchAll('timetable'),
     ]);
+    // fee tables of upgrade 013 (before it is run: the Fees page says so)
+    let feeMissing = false;
+    const feeLoad = (tbl) => fetchAll(tbl).catch(() => { feeMissing = true; return []; });
+    const [feeRows, fundRows, targetRows] = await Promise.all([feeLoad('fee_payments'), feeLoad('fest_fund_payments'), feeLoad('fee_targets')]);
+    const year = settingRows.find((r) => r.key === 'academic_year')?.value || '2026-27';
     const fest = await loadFest();
     const att = {};
     attendance.forEach((r) => { (att[`${r.date}|${r.class}|${r.period}`] ||= {})[r.student_id] = r.status; });
@@ -142,7 +163,10 @@ const SupabaseService = {
       })),
       attendance: att,
       marks: mk,
-      payments: pays,
+      payments: pays, // before upgrade 013 (copied into fee_payments by the upgrade; not counted again)
+      feePays: [...feeRows.map(feePayFromRow('academic')), ...fundRows.map(feePayFromRow('fund'))],
+      feeTargets: Object.fromEntries(targetRows.filter((r) => r.academic_year === year).map((r) => [`${r.kind}|${r.student_id}`, { amount: r.amount, plan: r.plan }])),
+      feeMissing,
       seq: new Set(pays.map((p) => p.no)).size,
       remarks: remarks.map((r) => ({ id: r.id, sid: r.student_id, by: r.author, date: r.date, text: r.text })),
       posts: posts
@@ -255,14 +279,40 @@ async function writeAction(a) {
       if (a.val === '' || a.val == null) return check(await db.from('marks').delete().match(k));
       return check(await db.from('marks').upsert({ ...k, marks: a.val }));
     }
-    case 'PAY':
-      return check(await db.from('payments').insert(a.items.map((x) => ({
-        receipt_no: a.no, student_id: a.sid, category: x.cat, month: x.month, amount: x.amount, paid_on: a.date, mode: a.mode,
-      }))));
+    case 'FEE_PAY_SAVE': // add or edit one installment
+      return must(await db.from(FEE_TABLE[a.p.kind]).upsert(feePayRow(a.p)).select('id'));
+    case 'FEE_PAY_DEL':
+      return must(await db.from(FEE_TABLE[a.kind]).delete().eq('id', a.id).select('id'));
+    case 'FEE_TARGET_SAVE': {
+      const { data: st } = await db.from('app_settings').select('value').eq('key', 'academic_year').maybeSingle();
+      const k = { student_id: a.sid, kind: a.kind, academic_year: st?.value || '2026-27' };
+      if (a.amount == null && !a.plan) return check(await db.from('fee_targets').delete().match(k));
+      return must(await db.from('fee_targets').upsert({ ...k, amount: a.amount, plan: a.plan || null }).select('student_id'));
+    }
+    case 'ATT_CLEAR': {
+      const k = { date: a.date, class: a.cls };
+      if (a.period != null) k.period = +a.period;
+      return check(await db.from('attendance').delete().match(k));
+    }
+    case 'MARK_CLEAR':
+      return check(await db.from('marks').delete().match({ exam_id: a.exam, student_id: a.sid }));
+    case 'POST_SAVE':
+      return must(await db.from('posts').update(postRow(a.post)).eq('id', a.post.id).select('id'));
+    case 'REMARK_SAVE':
+      return must(await db.from('remarks').update({ text: a.r.text, date: a.r.date }).eq('id', a.r.id).select('id'));
+    case 'REMARK_DEL':
+      return must(await db.from('remarks').delete().eq('id', a.id).select('id'));
+    case 'APP_SAVE': {
+      const row = applicantRow(a.app);
+      delete row.id;
+      return must(await db.from('applicants').update(row).eq('id', a.app.id).select('id'));
+    }
+    case 'APP_DEL':
+      return must(await db.from('applicants').delete().eq('id', a.id).select('id'));
     case 'POST':
       return check(await db.from('posts').insert(postRow(a.post)));
     case 'DEL_POST':
-      return check(await db.from('posts').delete().eq('id', a.id));
+      return must(await db.from('posts').delete().eq('id', a.id).select('id'));
     case 'REMARK':
       return check(await db.from('remarks').insert({ id: a.r.id, student_id: a.r.sid, author: a.r.by, date: a.r.date, text: a.r.text }));
     case 'APP':
@@ -304,8 +354,10 @@ async function writeAction(a) {
       const rows = Object.entries(a.e.subjects || {}).flatMap(([cls, l]) => l.map((x, i) => ({ exam_id: a.e.id, class: cls, subject: x.sub, max_marks: x.max, sort: i })));
       return rows.length ? check(await db.from('exam_subjects').insert(rows)) : undefined;
     }
-    case 'EXAM_DEL':
-      return check(await db.from('exams').delete().eq('id', a.id));
+    case 'EXAM_DEL': // its marks and subject setup go with it
+      check(await db.from('marks').delete().eq('exam_id', a.id));
+      check(await db.from('exam_subjects').delete().eq('exam_id', a.id));
+      return must(await db.from('exams').delete().eq('id', a.id).select('id'));
     case 'TT_SAVE':
       check(await db.from('timetable').delete().eq('class', a.cls));
       return a.rows.length ? check(await db.from('timetable').insert(a.rows.map((r) => ({ class: r.cls, weekday: r.wd, period: r.p, subject: r.sub || null, teacher: r.teacher || null })))) : undefined;
@@ -351,8 +403,10 @@ async function writeAction(a) {
       return check(await db.from('points').insert({
         id: a.p.id, student_id: a.p.sid, delta: a.p.delta, category: a.p.cat, title: a.p.title || null, reason: a.p.reason, date: a.p.date, author: a.p.by,
       }));
+    case 'POINT_SAVE':
+      return must(await db.from('points').update({ delta: a.p.delta, category: a.p.cat, title: a.p.title || null, reason: a.p.reason || null, date: a.p.date }).eq('id', a.p.id).select('id'));
     case 'POINT_DEL':
-      return check(await db.from('points').delete().eq('id', a.id));
+      return must(await db.from('points').delete().eq('id', a.id).select('id'));
     case 'NOTIF_READ': {
       const { data: sess } = await db.auth.getSession();
       const uid = sess.session?.user.id;

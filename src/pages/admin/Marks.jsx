@@ -3,6 +3,7 @@
 // "Manage exams" creates exams and sets the subjects and max marks for each class.
 import { useState } from 'react';
 import { ExamManager } from '../../components/ExamManager.jsx';
+import { useConfirm } from '../../components/ConfirmDelete.jsx';
 import { Icon } from '../../components/Icon.jsx';
 import { ProgressCardButton } from '../../components/ProgressCard.jsx';
 import { Badge, Card, Empty, Seg } from '../../components/ui.jsx';
@@ -12,7 +13,7 @@ import { TODAY, clamp } from '../../lib/utils.js';
 import { examRows, examSubjects, subjAvg } from '../../store/selectors.js';
 
 export function Marks() {
-  const { state, dispatch, t, tx, canEdit, scope } = useApp();
+  const { state, dispatch, t, tx, canEdit, scope, toast } = useApp();
   const mine = (sub) => !scope?.subjects || scope.subjects.includes(sub); // a teacher's own subjects (empty = all)
   const f = useFmt();
   const latest = [...exams()].reverse().find((x) => x.date && x.date <= TODAY);
@@ -24,6 +25,19 @@ export function Marks() {
   const [pick, setEx] = useState(null);
   const ex = list.some((x) => x.id === pick) ? pick : ([...list].reverse().find((x) => x.date && x.date <= TODAY) || list[0])?.id || null;
   const [manage, setManage] = useState(false);
+  const [ask, confirmDialog] = useConfirm();
+  // 🗑 clear one student's marks in this exam (a teacher: only their own subjects)
+  const clearMarks = (r) => {
+    const own = Object.keys(r.sm).filter((k) => r.sm[k] !== '' && r.sm[k] != null);
+    const all = own.every((k) => mine(k));
+    const n = own.filter((k) => mine(k)).length;
+    ask(`${t('marks_clear_q')} ${tx(r.s.name)} · ${tx(findExam(ex)?.name)}?`, async () => {
+      const ok = all ? await dispatch({ type: 'MARK_CLEAR', exam: ex, sid: r.s.id })
+        : (await Promise.all(own.filter((k) => mine(k)).map((k) => dispatch({ type: 'MARK', exam: ex, sid: r.s.id, sub: k, val: '' })))).every(Boolean);
+      if (ok) toast(t('removed'));
+      return !!ok;
+    }, { title: t('marks_clear'), details: [[t('del_marks'), n]] });
+  };
   const e = findExam(ex);
   const catSeg = (
     <Card c="p-3 flex flex-wrap items-center gap-3">
@@ -96,7 +110,12 @@ export function Marks() {
                   <td className="px-3 py-1.5 font-medium whitespace-nowrap">
                     <div className="flex items-center justify-between gap-3">
                       <span>{tx(r.s.name)}</span>
-                      <ProgressCardButton small sids={[r.s.id]} label={t('progress_card')} title={`${t('progress_card')} — ${tx(r.s.name)} (${t('view_print')})`} />
+                      <span className="flex items-center gap-1">
+                        <ProgressCardButton small sids={[r.s.id]} label={t('progress_card')} title={`${t('progress_card')} — ${tx(r.s.name)} (${t('view_print')})`} />
+                        {canEdit && Object.keys(r.sm).some((k) => mine(k) && r.sm[k] !== '' && r.sm[k] != null) && (
+                          <button type="button" onClick={() => clearMarks(r)} title={t('marks_clear')} aria-label={`${t('marks_clear')} — ${tx(r.s.name)}`} className="w-8 h-8 rounded-lg grid place-items-center text-slate-400 hover:text-rose-600 hover:bg-rose-50"><Icon n="trash" s={14} /></button>
+                        )}
+                      </span>
                     </div>
                   </td>
                   {subs.map((k) => {
@@ -131,6 +150,7 @@ export function Marks() {
       </Card>
       <p className="text-xs text-slate-500">{t('grade')}: A+ ≥90 · A ≥80 · B+ ≥70 · B ≥60 · C+ ≥50 · C ≥40 · D+ ≥30</p>
       {manage && <ExamManager cat={cat} onClose={() => setManage(false)} />}
+      {confirmDialog}
     </div>
   );
 }

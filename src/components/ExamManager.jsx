@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { Icon } from './Icon.jsx';
 import { Badge, Btn, Field, Modal, Seg } from './ui.jsx';
+import { useConfirm } from './ConfirmDelete.jsx';
 import { useApp, useFmt } from '../context.js';
 import { EXAM_CATS, EXAM_TYPES, academicYear, allExams, classList, examCat, examGroup, subjectList, subjectListFor } from '../lib/school.js';
 import { T } from '../lib/i18n.js';
@@ -133,17 +134,17 @@ export function ExamManager({ onClose, cat: cat0 }) {
   const { state, dispatch, t, tx, toast } = useApp();
   const f = useFmt();
   const [edit, setEdit] = useState(undefined);
-  const [armed, setArmed] = useState(null);
   const [cat, setCat] = useState(cat0 || 'school');
   const list = allExams().filter((e) => examCat(e) === cat)
     .sort((a, b) => String(b.year).localeCompare(String(a.year)) || String(a.date || '').localeCompare(String(b.date || '')));
   const hasMarks = (id) => Object.keys(state.marks[id] || {}).length > 0;
-  const del = async (e) => {
-    if (hasMarks(e.id)) { toast(t('exam_has_marks')); return; }
-    if (armed !== e.id) { setArmed(e.id); setTimeout(() => setArmed((a) => (a === e.id ? null : a)), 3000); return; }
-    setArmed(null);
-    if (await dispatch({ type: 'EXAM_DEL', id: e.id })) toast(t('removed'));
-  };
+  const [ask, confirmDialog] = useConfirm();
+  // an exam that has marks can be deleted too: the dialog says how many marks go with it
+  const del = (e) => ask(`${t('del')} “${tx(e.name)}”?`, async () => {
+    const ok = await dispatch({ type: 'EXAM_DEL', id: e.id });
+    if (ok) toast(t('removed'));
+    return !!ok;
+  }, { title: t('del_exam_t'), details: [[t('del_marks'), Object.values(state.marks[e.id] || {}).reduce((n, m) => n + Object.keys(m).length, 0)]] });
   const groups = cat === 'kitab' ? [['kitab', null]] : [['main', t('eg_main')], ['other', t('eg_other')]];
   return (
     <Modal open wide onClose={onClose} title={edit === undefined ? t('manage_exams') : edit ? t('edit_exam') : t('add_exam')}>
@@ -169,8 +170,8 @@ export function ExamManager({ onClose, cat: cat0 }) {
                           <span className="block text-xs text-slate-500">{e.type ? t('et_' + e.type) + ' · ' : ''}{e.date ? f.d(e.date) : '—'}{e.end ? ' – ' + f.d(e.end) : ''} · {e.year}{n ? ` · ${Object.keys(e.subjects).length} ${t('classes').toLowerCase()}` : ''}</span>
                         </span>
                         {hasMarks(e.id) && <Badge k="green">{t('marks')}</Badge>}
-                        <button onClick={() => setEdit(e)} aria-label={t('edit')} className="w-10 h-10 grid place-items-center rounded-xl text-slate-500 hover:text-navy-700 hover:bg-slate-100"><Icon n="edit" s={16} /></button>
-                        <button onClick={() => del(e)} title={t('del')} aria-label={t('del')} className={'h-10 rounded-xl grid place-items-center ' + (armed === e.id ? 'px-3 bg-rose-600 text-white text-xs font-semibold' : 'w-10 text-slate-500 hover:text-rose-600 hover:bg-rose-50')}>{armed === e.id ? t('reset2') : <Icon n="trash" s={16} />}</button>
+                        <button onClick={() => setEdit(e)} aria-label={`${t('edit')} — ${tx(e.name)}`} className="w-10 h-10 grid place-items-center rounded-xl text-slate-500 hover:text-navy-700 hover:bg-slate-100"><Icon n="edit" s={16} /></button>
+                        <button onClick={() => del(e)} title={t('del')} aria-label={`${t('del')} — ${tx(e.name)}`} className="h-10 w-10 rounded-xl grid place-items-center text-slate-500 hover:text-rose-600 hover:bg-rose-50"><Icon n="trash" s={16} /></button>
                       </li>
                     );
                   })}
@@ -181,6 +182,7 @@ export function ExamManager({ onClose, cat: cat0 }) {
           })}
         </div>
       )}
+      {confirmDialog}
     </Modal>
   );
 }

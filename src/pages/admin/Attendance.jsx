@@ -6,7 +6,7 @@
 // notice instead, and an admin can switch on "Special class today" for a Friday when one is held.
 import { useState } from 'react';
 import { Icon } from '../../components/Icon.jsx';
-import { Avatar, Badge, Btn, Card, Empty, H, Seg, WaBtn } from '../../components/ui.jsx';
+import { Avatar, Badge, Btn, Card, Empty, H, Modal, Seg, WaBtn } from '../../components/ui.jsx';
 import { useApp, useFmt } from '../../context.js';
 import { timetable } from '../../data/constants.js';
 import { absMsg } from '../../lib/messages.js';
@@ -40,6 +40,9 @@ export function Attendance() {
   const [special, setSpecial] = useState({}); // admin override: { 'date|cls': true } for a Friday special class
   const recorded = Object.keys(state.attendance).some((k) => k.startsWith(`${date}|${cls}|`));
   const closed = holiday && !recorded && !special[`${date}|${cls}`];
+  const [clearing, setClearing] = useState(false); // "clear / reset this day" dialog
+  const dayCount = Object.entries(state.attendance).filter(([k]) => k.startsWith(`${date}|${cls}|`)).reduce((a, [, r]) => a + Object.keys(r).length, 0);
+  const periodCountMarked = Object.keys(rec).length;
   const codes = mode === 'daily' ? ['P', 'A', 'E'] : ['P', 'L', 'A', 'E'];
   const c = { P: 0, A: 0, L: 0, E: 0 };
   studs.forEach((s) => rec[s.id] && c[rec[s.id]]++);
@@ -117,9 +120,16 @@ export function Attendance() {
                 {unmarked > 0 && <Badge>{t('not_marked')} {unmarked}</Badge>}
               </div>
               {canEdit && (
-                <Btn kind="ghost" c="!min-h-[38px]" on={() => { dispatch({ type: 'ATT_ALL', key, sids: studs.filter((s) => !rec[s.id]).map((s) => s.id), val: 'P' }); toast(t('saved')); }}>
-                  <Icon n="check" s={16} />{t('mark_all')}
-                </Btn>
+                <span className="flex gap-2 flex-wrap">
+                  <Btn kind="ghost" c="!min-h-[38px]" on={() => { dispatch({ type: 'ATT_ALL', key, sids: studs.filter((s) => !rec[s.id]).map((s) => s.id), val: 'P' }); toast(t('saved')); }}>
+                    <Icon n="check" s={16} />{t('mark_all')}
+                  </Btn>
+                  {recorded && (
+                    <Btn kind="ghost" c="!min-h-[38px] !text-rose-700" on={() => setClearing(true)}>
+                      <Icon n="trash" s={16} />{t('att_clear')}
+                    </Btn>
+                  )}
+                </span>
               )}
             </div>
             <div className="px-4 py-2 text-xs text-slate-500 bg-slate-50 flex items-center gap-1.5">
@@ -149,6 +159,25 @@ export function Attendance() {
             </ul>
             {!studs.length && <Empty />}
           </Card>
+          {clearing && (
+            <Modal open onClose={() => setClearing(false)} title={t('att_clear')}>
+              <div className="space-y-4">
+                <p className="text-[15px] font-semibold text-navy-900">{t('att_clear_q')} {t('cls' + cls)} · {f.d(date)}</p>
+                <div className="grid gap-2">
+                  {mode === 'period' && periodCountMarked > 0 && (
+                    <Btn kind="ghost" c="justify-start" on={async () => { if (await dispatch({ type: 'ATT_CLEAR', date, cls, period })) toast(t('att_cleared')); setClearing(false); }}>
+                      <Icon n="trash" s={16} />{t('att_clear_period')} P{p} ({periodCountMarked})
+                    </Btn>
+                  )}
+                  <Btn kind="delete" c="justify-start" on={async () => { if (await dispatch({ type: 'ATT_CLEAR', date, cls, period: null })) toast(t('att_cleared')); setClearing(false); }}>
+                    <Icon n="trash" s={16} />{t('att_clear_day')} ({dayCount})
+                  </Btn>
+                </div>
+                <p className="text-xs text-slate-500">{t('att_clear_note')}</p>
+                <div className="flex justify-end"><Btn kind="ghost" on={() => setClearing(false)}>{t('cancel')}</Btn></div>
+              </div>
+            </Modal>
+          )}
           <Card c="p-4 lg:sticky lg:top-24">
             <H right={<Badge k={absent.length ? 'red' : 'green'}>{absent.length}</Badge>}>{t('absentees')}</H>
             {absent.length ? (

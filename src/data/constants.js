@@ -31,6 +31,9 @@ export const DEFAULT_SETTINGS = {
     { id: "taj", stream: "kitab", name: { en: "Tajweed", ml: "തജ്‌വീദ്" } },
     { id: "tha", stream: "kitab", name: { en: "Thareekh", ml: "താരീഖ്" } },
   ],
+  // Academic Fee & SPARENZA Fest Fund defaults (upgrade 013). amounts = own target per class (optional)
+  fee_setup: { academic: { amount: 5000, plan: "yearly", months: 10, amounts: {} }, fund: { amount: 5000, amounts: {} } },
+  // old monthly fee categories: kept only so that payments made before upgrade 013 keep their names
   fee_categories: [
     { id: "tuition", name: { en: "Monthly fee", ml: "മാസഫീസ്" }, kind: "monthly", amounts: { "6": 1300, "7": 1500, "9": 1800 } },
     { id: "exam", name: { en: "Exam fee", ml: "പരീക്ഷാ ഫീസ്" }, kind: "once", amounts: { "6": 300, "7": 300, "9": 400 } },

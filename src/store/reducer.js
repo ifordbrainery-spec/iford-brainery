@@ -54,8 +54,45 @@ function baseReducer(s, a) {
       ex[a.sid] = sm;
       return { ...s, marks: { ...s.marks, [a.exam]: ex } };
     }
-    case "PAY":
-      return { ...s, seq: s.seq + 1, payments: [...s.payments, ...a.items.map((x) => ({ no: a.no, sid: a.sid, cat: x.cat, month: x.month, amount: x.amount, date: a.date, mode: a.mode }))] };
+    // ── fees: Academic Fee & SPARENZA Fest Fund installments ──
+    case "FEE_PAY_SAVE": { // add (with a new receipt number) or edit one installment
+      const list = s.feePays || [];
+      const isNew = !list.some((p) => p.id === a.p.id);
+      return { ...s, seq: isNew ? s.seq + 1 : s.seq, feePays: isNew ? [a.p, ...list] : list.map((p) => (p.id === a.p.id ? a.p : p)) };
+    }
+    case "FEE_PAY_DEL":
+      return { ...s, feePays: (s.feePays || []).filter((p) => p.id !== a.id) };
+    case "FEE_TARGET_SAVE": { // the student's own target / plan; amount null → back to the default
+      const ft = { ...(s.feeTargets || {}) };
+      const k = `${a.kind}|${a.sid}`;
+      if (a.amount == null && !a.plan) delete ft[k];
+      else ft[k] = { amount: a.amount == null ? null : +a.amount, plan: a.plan || null };
+      return { ...s, feeTargets: ft };
+    }
+    // ── corrections ──
+    case "ATT_CLEAR": { // clear a mistaken day: one period, or (period null) the whole day for the class
+      const att = { ...s.attendance };
+      Object.keys(att).forEach((k) => {
+        const [d, c, p] = k.split("|");
+        if (d === a.date && c === a.cls && (a.period == null || +p === +a.period)) delete att[k];
+      });
+      return { ...s, attendance: att };
+    }
+    case "MARK_CLEAR": { // all marks of one student in one exam
+      const ex = { ...(s.marks[a.exam] || {}) };
+      delete ex[a.sid];
+      return { ...s, marks: { ...s.marks, [a.exam]: ex } };
+    }
+    case "POST_SAVE": // edit a homework item / notice / study material
+      return { ...s, posts: s.posts.map((p) => (p.id === a.post.id ? { ...p, ...a.post } : p)) };
+    case "REMARK_SAVE":
+      return { ...s, remarks: s.remarks.map((r) => (r.id === a.r.id ? { ...r, ...a.r } : r)) };
+    case "REMARK_DEL":
+      return { ...s, remarks: s.remarks.filter((r) => r.id !== a.id) };
+    case "APP_SAVE":
+      return { ...s, applicants: s.applicants.map((x) => (x.id === a.app.id ? { ...x, ...a.app } : x)) };
+    case "APP_DEL":
+      return { ...s, applicants: s.applicants.filter((x) => x.id !== a.id) };
     case "POST":
       return { ...s, posts: [a.post, ...s.posts] };
     case "DEL_POST":
@@ -110,6 +147,9 @@ export function reducer(s, a) {
     case 'POINT_ADD':
     case 'POINT_UPSERT':
       n = { ...s, points: [a.p, ...s.points.filter((x) => x.id !== a.p.id)].sort((x, y) => y.date.localeCompare(x.date)) };
+      break;
+    case 'POINT_SAVE': // edit an entry (activity, points, reason, date)
+      n = { ...s, points: s.points.map((x) => (x.id === a.p.id ? { ...x, ...a.p } : x)).sort((x, y) => y.date.localeCompare(x.date)) };
       break;
     case 'POINT_DEL':
       n = { ...s, points: s.points.filter((x) => x.id !== a.id) };
@@ -214,6 +254,8 @@ export function reducer(s, a) {
         attendance: att,
         marks: Object.fromEntries(Object.entries(s.marks).map(([ex, m]) => { const c = { ...m }; delete c[id]; return [ex, c]; })),
         payments: s.payments.filter((p) => p.sid !== id),
+        feePays: (s.feePays || []).filter((p) => p.sid !== id),
+        feeTargets: Object.fromEntries(Object.entries(s.feeTargets || {}).filter(([k]) => !k.endsWith('|' + id))),
         remarks: s.remarks.filter((r) => r.sid !== id),
         points: (s.points || []).filter((p) => p.sid !== id),
         notifications: (s.notifications || []).filter((x) => x.sid !== id),

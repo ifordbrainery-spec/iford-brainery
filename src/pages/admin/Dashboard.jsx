@@ -6,10 +6,9 @@ import { LineChart } from '../../components/charts.jsx';
 import { Avatar, Badge, Card, Empty, H, Meter, STC, STK, Stat, WaBtn } from '../../components/ui.jsx';
 import { useApp, useFmt } from '../../context.js';
 import { CURM } from '../../data/constants.js';
-import { monthlyRate } from '../../lib/school.js';
 import { absMsg } from '../../lib/messages.js';
 import { TODAY, isHoliday, money } from '../../lib/utils.js';
-import { feeOf } from '../../store/selectors.js';
+import { feesOf } from '../../store/selectors.js';
 
 export function AdminDash({ go }) {
   const { state, D, t, tx, lang } = useApp();
@@ -27,15 +26,18 @@ export function AdminDash({ go }) {
   });
   const todayAll = attPct(studs.map((s) => D.dayOf(s.id, TODAY)));
   const todayPct = todayAll.pct;
-  // this month: dues of monthly fee categories vs. what was collected for this month
-  const exp = studs.filter((s) => feeOf(s, D.paid).overall !== "na").reduce((a, s) => a + monthlyRate(s.cls), 0);
-  const col = state.payments.filter((p) => p.month === CURM).reduce((a, p) => a + p.amount, 0);
+  // Academic Fee this year: collected vs. target (the SPARENZA Fest Fund is shown under it, separately)
+  const fees = studs.map((s) => feesOf(state, s));
+  const exp = fees.reduce((a, x) => a + x.academic.target, 0);
+  const col = fees.reduce((a, x) => a + x.academic.paid, 0);
+  const fund = fees.reduce((a, x) => a + x.fund.paid, 0);
+  const fundT = fees.reduce((a, x) => a + x.fund.target, 0);
   const days = D.days.slice(-10); // last 10 school days (Sat–Thu; Fridays are left out)
   const friday = isHoliday(TODAY);
   const dayPct = (d, c) => D.classDay(c, d).pct;
   const byCls = classIds().map((c) => {
-    const o = { paid: 0, pending: 0, overdue: 0 };
-    studs.filter((s) => s.cls === c).forEach((s) => { const st = feeOf(s, D.paid).overall; if (st !== "na") o[st]++; });
+    const o = { paid: 0, pending: 0, overdue: 0 }; // paid · part paid / up to date · nothing paid yet or behind
+    studs.filter((s) => s.cls === c).forEach((s) => { const st = feesOf(state, s).academic.status; if (st === "paid") o.paid++; else if (st === "partial" || st === "ontrack") o.pending++; else if (st !== "na") o.overdue++; });
     return [c, o];
   });
   const yearApps = state.applicants.filter((a) => String(a.year || admissionYear()) === String(admissionYear()));
@@ -53,7 +55,7 @@ export function AdminDash({ go }) {
         <Stat icon="calendar" label={t("today_att")} value={todayPct == null ? "—" : todayPct + "%"} sub={todayPct == null ? (friday ? t("friday_holiday") : t("not_marked")) : `${t("present")} ${todayAll.P + todayAll.L} · ${t("absent")} ${todayAll.A} · ${t("leave")} ${todayAll.E}`}>
           <div className="mt-4"><Meter pct={todayPct} color="#059669" /></div>
         </Stat>
-        <Stat icon="wallet" label={t("fee_month")} value={money(col)} sub={`${t("total")} ${money(exp)} · ${f.m(CURM)}`}>
+        <Stat icon="wallet" label={t("fk_academic") + " · " + t("fee_paid")} value={money(col)} sub={`${t("fee_target")} ${money(exp)} · ${t("fk_fund")} ${money(fund)} / ${money(fundT)}`}>
           <div className="mt-4"><Meter pct={col / exp * 100} /></div>
         </Stat>
         <Stat icon="userPlus" label={t("apps")} value={yearApps.length}>
@@ -89,7 +91,7 @@ export function AdminDash({ go }) {
       </div>
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
         <Card c="p-5">
-          <H>{t("fee_by_class")}</H>
+          <H>{t("fee_by_class")} · {t("fk_academic")}</H>
           <div className="space-y-5">
             {byCls.map(([c, o]) => {
                 const n = o.paid + o.pending + o.overdue;
@@ -101,13 +103,13 @@ export function AdminDash({ go }) {
                     </div>
                     <div className="flex h-3 rounded-full overflow-hidden bg-slate-100">
                       <div style={{ width: o.paid / (n || 1) * 100 + "%" }} className="bg-emerald-500" />
-                      <div style={{ width: o.pending / (n || 1) * 100 + "%" }} className="bg-rose-400" />
+                      <div style={{ width: o.pending / (n || 1) * 100 + "%" }} className="bg-amber-400" />
                       <div style={{ width: o.overdue / (n || 1) * 100 + "%" }} className="bg-rose-700" />
                     </div>
                     <div className="flex gap-1.5 flex-wrap mt-2">
-                      <Badge k="green">{t("paid")} {o.paid}</Badge>
-                      <Badge k="red">{t("pending")} {o.pending}</Badge>
-                      <Badge k="red">{t("overdue")} {o.overdue}</Badge>
+                      <Badge k="green">{t("fst_paid")} {o.paid}</Badge>
+                      <Badge k="yellow">{t("fst_partial")} {o.pending}</Badge>
+                      <Badge k="red">{t("fee_balance")} {o.overdue}</Badge>
                     </div>
                   </div>
                 );
