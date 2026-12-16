@@ -183,6 +183,40 @@ New tables: `exams`, `exam_subjects`, `timetable`. New columns: `posts.link` and
 New settings: `academic_year`, `attendance_mode`, `periods`. Attendance now allows period 0 (the whole
 day) and status `E` (leave), and `marks.exam_id` now references `exams`.
 
+### Upgrade 015 — Student photos (no storage bucket)
+
+Photos are saved right inside the database. There's no Supabase Storage bucket to set up, and photos keep working offline.
+
+- **How a photo is stored:** every photo is shrunk on the phone or computer before saving. It becomes a centre-cropped
+  200 × 200 JPEG (usually 5–30 KB), stored as text in `students.photo_url`. A 12 MB phone photo ends up around 20 KB.
+- **One student:** use the small camera button on a student's card in the **Student directory**. You can also open
+  **Edit student** and choose **Upload / Change photo** or **Remove photo**. The student's profile has the same buttons.
+- **Many at once:** go to **Student directory → Bulk Upload Photos**, choose a class, then select or drag in the photos.
+  Each file name is matched to a roll number:
+
+  | Class chosen | File names that match roll no. 1 |
+  |---|---|
+  | Class 7 (one class) | `1.jpg`, `01.png`, `roll1.jpeg`, `roll_01.jpg`, `Roll 1.jpg`, `IMG_1.jpg` |
+  | All classes | `7-1.jpg`, `7_01.png`, `class7-roll1.jpg` (class, then roll); `9-12.png` = Class 9, Roll 12 |
+
+  Before anything is saved you see a preview:
+  - **Matched** files show the photo, roll number and student name. Untick any file you don't want.
+  - **Not matched** files show the reason, and you can pick the student for each one by hand.
+  - **Save All Matched Photos** saves them one by one with a progress bar.
+  - A photo that would replace an existing one is marked "replaces current photo".
+- **Where photos show:** Student directory, printed progress cards (passport-style box), the parent and student
+  portals, and small avatars in Attendance, Fees and Points. With no photo, the student's initials show instead.
+- **Offline:** photos saved without internet wait in the sync queue like everything else, then upload on their own.
+- **SQL:** run `supabase/upgrade_015_student_photos.sql` once. It is safe to run twice. It:
+  - adds the `photo_url` column, with a check that only allows small image data;
+  - moves any photos already saved into it;
+  - makes the points ranking show the new photos;
+  - grants `select / insert / update / delete` on `students` to signed-in users, and nothing to anon.
+
+  Until you run it, the app still works: it saves photos into the old `photo` column instead.
+- Photos uploaded earlier to the old `photos` bucket keep showing. You can leave the bucket alone.
+- **Academic year:** the app's year-end date is now **31 May** (1 June – 31 May).
+
 ### Still seeing "Failed to send a request to the Edge Function"?
 
 Nothing in this version calls an Edge Function, so that message means the site is still serving an **older build**.
@@ -559,6 +593,7 @@ supabase/upgrade_012_working_week.sql              Saturday–Thursday week (Fri
 supabase/upgrade_013_edit_delete_everywhere.sql    edit & delete everywhere, Academic Fee + SPARENZA Fest Fund, GRANTs
 supabase/snippets/mark_all_academic_fee_paid.sql  optional: mark every student's Academic Fee fully paid (balance only)
 supabase/upgrade_014_offline_inapp_users.sql      accounts managed in the app (no Edge Function), app_users view, GRANTs
+supabase/upgrade_015_student_photos.sql           student photos in students.photo_url (no bucket), GRANTs
 public/sw.js              service worker: the installed app opens and runs without internet
 scripts/seed.mjs          loads the sample data into Supabase
 ```
@@ -580,6 +615,6 @@ To add a feature: add an action in `store/reducer.js`, its database write in
   (June–March), exam calendar and period times.
 - **Receipt numbers** (`MH/26-27/0001`) come from a database sequence, so two people collecting
   fees at the same time never get the same number. A month can't be paid twice (unique constraint).
-- **Photos** upload to the Supabase `photos` bucket (public URLs). Keep them small (phone photos are fine).
+- **Photos** are shrunk to 200 × 200 (about 20 KB) in the browser and saved in `students.photo_url` — no Storage bucket needed (upgrade 015).
 - **Marks** save as you type; for a large class consider a "Save" button if you prefer batch saving.
 - In Supabase mode there is no "reset sample data"; use `npm run seed -- --force` instead.
