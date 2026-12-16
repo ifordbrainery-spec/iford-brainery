@@ -9,9 +9,9 @@
 //    and requests to Supabase always go to the network.
 // 2. System notifications: tapping one focuses (or opens) the app.
 // app build 3.1.0 — a changed file makes every installed copy update itself
-const SHELL = 'mhib-shell-v4';
-const ASSETS = 'mhib-assets-v4';
-const RUNTIME = 'mhib-runtime-v4';
+const SHELL = 'mhib-shell-v5';
+const ASSETS = 'mhib-assets-v5';
+const RUNTIME = 'mhib-runtime-v5';
 const KEEP = [SHELL, ASSETS, RUNTIME];
 const scope = new URL(self.registration.scope);
 const u = (p) => new URL(p, scope).href;
