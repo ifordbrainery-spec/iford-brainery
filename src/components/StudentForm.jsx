@@ -4,6 +4,7 @@ import { admissionYear, classIds } from '../lib/school.js';
 import { useState } from 'react';
 import { Icon } from './Icon.jsx';
 import { Avatar, Btn, Field, Modal } from './ui.jsx';
+import { makeStudentPhoto } from '../lib/photos.js';
 import { useApp } from '../context.js';
 import { BLOOD_GROUPS } from '../data/constants.js';
 import { TODAY, uid } from '../lib/utils.js';
@@ -47,12 +48,15 @@ export function StudentForm({ student, onClose, onSaved }) {
   const [busy, setBusy] = useState(false);
   const set = (k, v) => { setF((o) => ({ ...o, [k]: v })); setErrs((e) => ({ ...e, [k]: undefined })); };
 
-  const onPhoto = (e) => {
+  // any picture → centre-cropped 200 × 200 JPEG (~20 KB), saved with the student (no storage bucket)
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const onPhoto = async (e) => {
     const file = e.target.files[0];
+    e.target.value = '';
     if (!file) return;
-    const r = new FileReader();
-    r.onload = () => set('photo', r.result);
-    r.readAsDataURL(file);
+    setPhotoBusy(true);
+    try { set('photo', await makeStudentPhoto(file)); } catch (x) { toast(t('photo_bad')); }
+    setPhotoBusy(false);
   };
 
   const validate = () => {
@@ -116,10 +120,11 @@ export function StudentForm({ student, onClose, onSaved }) {
             <Avatar name={f.name_en || f.name_ml || '?'} photo={f.photo} size={72} />
             <div className="flex flex-wrap gap-2">
               <label className="inline-flex items-center gap-2 rounded-xl ring-1 ring-slate-200 px-4 min-h-[44px] text-sm font-semibold text-navy-700 cursor-pointer hover:bg-slate-50">
-                <Icon n="camera" s={16} />{t('upload_photo')}
-                <input type="file" accept="image/*" className="sr-only" onChange={onPhoto} />
+                <Icon n="camera" s={16} />{photoBusy ? t('photo_working') : f.photo ? t('change_photo') : t('upload_photo')}
+                <input type="file" accept="image/*" className="sr-only" onChange={onPhoto} aria-label={f.photo ? t('change_photo') : t('upload_photo')} />
               </label>
-              {f.photo && <button type="button" onClick={() => set('photo', null)} className="rounded-xl px-3 min-h-[44px] text-sm text-slate-500 hover:bg-slate-50">{t('del')}</button>}
+              {f.photo && <button type="button" onClick={() => set('photo', null)} className="inline-flex items-center gap-1.5 rounded-xl px-3 min-h-[44px] text-sm font-semibold text-rose-600 hover:bg-rose-50"><Icon n="trash" s={15} />{t('remove_photo')}</button>}
+              <span className="basis-full text-xs text-slate-500">{t('photo_hint')}</span>
             </div>
           </div>
           {F({ k: 'adm_no', label: t('adm_no'), req: true, placeholder: `MH/${admissionYear()}/001` })}

@@ -83,7 +83,7 @@ export function timetable(cls, dateStr) {
 
 // Academic year used for "overall" ranking
 export const YEAR_START = '2026-06-01';
-export const YEAR_END = '2027-03-31';
+export const YEAR_END = '2027-05-31'; // academic year: 1 June – 31 May
 
 // Default point activities (admins/teachers can add, edit or delete them in the app).
 export const DEFAULT_POINT_CATS = [

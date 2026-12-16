@@ -142,7 +142,7 @@ export function Attendance() {
                 return (
                   <li key={s.id} className="px-4 py-2.5 flex items-center gap-3">
                     <span className="w-6 text-xs text-slate-400 tabular-nums">{s.roll}</span>
-                    <span className="hidden sm:block"><Avatar name={s.name} photo={s.photo} size={34} /></span>
+                    <Avatar name={s.name} photo={s.photo} size={34} />
                     <span className="flex-1 min-w-0 font-medium text-sm truncate">{tx(s.name)}</span>
                     <div className="flex gap-1">
                       {codes.map((k) => (

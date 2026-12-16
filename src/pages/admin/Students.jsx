@@ -12,6 +12,8 @@ import { TODAY, uid } from '../../lib/utils.js';
 import { dayMark, dayStat, examRows, examsWith, accountOf } from '../../store/selectors.js';
 import { ProgressCardButton } from '../../components/ProgressCard.jsx';
 import { StudentForm } from '../../components/StudentForm.jsx';
+import { BulkPhotoUpload, QuickPhoto } from '../../components/StudentPhotos.jsx';
+import { makeStudentPhoto } from '../../lib/photos.js';
 import { ConfirmDelete } from '../../components/ConfirmDelete.jsx';
 import { UsersService } from '../../services/usersService.js';
 import { addrText, maskAadhaar, waNumber } from '../../lib/students.js';
@@ -50,6 +52,7 @@ export function Students() {
   const [cls, setCls] = useState("all");
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(null);
+  const [bulkPhotos, setBulkPhotos] = useState(false);
   const list = state.students.filter((s) => (cls === "all" || s.cls === cls) && (!q || ((s.name.en || s.name) + ' ' + (s.adm_no || '')).toLowerCase().includes(q.toLowerCase()) || (s.name.ml || "").includes(q) || String(s.roll) === q.trim())).sort((a, b) => a.cls.localeCompare(b.cls) || a.roll - b.roll);
   return (
     <div className="space-y-4">
@@ -59,6 +62,7 @@ export function Students() {
           <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"><Icon n="search" /></span>
           <input className="fld pl-10" placeholder={t("search")} value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
+        {canManage && <Btn kind="ghost" c="whitespace-nowrap" on={() => setBulkPhotos(true)}><Icon n="camera" s={16} />{t("bp_button")}</Btn>}
         {canEdit && <Btn on={() => setAdding(true)}><Icon n="plus" s={16} />{t("add_student")}</Btn>}
       </Card>
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-3">
@@ -73,8 +77,9 @@ export function Students() {
                   {canManage && <button onClick={() => setDelId(s.id)} aria-label={`${t('delete_student')} — ${tx(s.name)}`} title={t('delete_student')} className="w-9 h-9 grid place-items-center rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"><Icon n="trash" s={16} /></button>}
                 </div>
               )}
+              {canEdit && <QuickPhoto s={s} size={24} c="absolute z-10 top-[46px] left-[46px]" />}
               <button onClick={() => setOpen(s.id)} className={'w-full text-left p-4 flex gap-3 items-center rounded-2xl ' + (canManage ? 'pr-20' : canEdit ? 'pr-12' : '')}>
-                <Avatar name={s.name} photo={s.photo} size={48} />
+                <Avatar name={s.name} photo={s.photo} size={52} />
                 <div className="min-w-0 flex-1">
                   <div className="font-bold text-navy-900 truncate">{tx(s.name)}</div>
                   <div className="text-xs text-slate-500 mt-0.5">{t("cls" + s.cls)} · {t("roll")} {s.roll}{s.batch ? " · " + s.batch + " " + t("batch_word") : ""}</div>
@@ -95,6 +100,7 @@ export function Students() {
       {adding && <StudentForm onClose={() => setAdding(false)} onSaved={(id) => { setAdding(false); setOpen(id); }} />}
       {editId && D.byId[editId] && <StudentForm student={D.byId[editId]} onClose={() => setEditId(null)} onSaved={() => setEditId(null)} />}
       {delId && D.byId[delId] && <DeleteStudent s={D.byId[delId]} onClose={() => setDelId(null)} />}
+      {bulkPhotos && <BulkPhotoUpload onClose={() => setBulkPhotos(false)} />}
     </div>
   );
 }
@@ -111,13 +117,13 @@ export function StudentProfile({ sid, onClose }) {
   const a = D.attStat(s.id);
   const fe = accountOf(state, s, 'academic');
   const exs = examsWith(state, s.id);
-  const onPhoto = (e) => {
+  const onPhoto = async (e) => {
     const file = e.target.files[0];
+    e.target.value = '';
     if (!file) return;
-    const r = new FileReader();
-    r.onload = () => dispatch({ type: "PHOTO", sid: s.id, data: r.result });
-    r.readAsDataURL(file);
+    try { if (await dispatch({ type: "PHOTO", sid: s.id, data: await makeStudentPhoto(file) })) toast(t("photo_saved")); } catch (x) { toast(t("photo_bad")); }
   };
+  const removePhoto = async () => { if (await dispatch({ type: "PHOTO", sid: s.id, data: null })) toast(t("photo_removed")); };
   const priv = (state.private || {})[s.id] || {};
   // Aadhaar: full number only for admin/teachers; everyone else sees the last 4 digits
   const aadhaar = canEdit && priv.aadhaar ? priv.aadhaar.replace(/(\d{4})(?=\d)/g, "$1 ") : maskAadhaar(s.aadhaar_last4);
@@ -142,9 +148,10 @@ export function StudentProfile({ sid, onClose }) {
           {canEdit && (
             <label className="absolute -bottom-1 -right-1 w-8 h-8 rounded-full bg-navy-700 text-white grid place-items-center cursor-pointer ring-2 ring-white" title={t("change_photo")}>
               <Icon n="camera" s={15} />
-              <input type="file" accept="image/*" className="sr-only" onChange={onPhoto} />
+              <input type="file" accept="image/*" className="sr-only" onChange={onPhoto} aria-label={t("change_photo")} />
             </label>
           )}
+          {canEdit && s.photo && <button type="button" onClick={removePhoto} className="block mx-auto mt-2 text-xs font-semibold text-rose-600 hover:underline">{t("remove_photo")}</button>}
         </div>
         <div className="min-w-0 flex-1">
           <div className="text-xl font-extrabold text-navy-900">{tx(s.name)}</div>

@@ -1,5 +1,5 @@
 // Small shared UI pieces: badges, cards, buttons, modal, form field, avatar, logo.
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import logoUrl from '../assets/logo.png';
 import { Icon } from './Icon.jsx';
 import { useApp } from '../context.js';
@@ -37,14 +37,18 @@ export const H = ({ children, right }) => (
 
 export const AV = ["#36429c", "#0f766e", "#9d174d", "#b45309", "#1d4ed8", "#6d28d9", "#047857", "#be123c"];
 
-export const Avatar = ({ name, photo, size = 40 }) => {
+// Student / person picture: the real photo, or coloured initials when there is none
+// (or when an old photo link no longer loads).
+export const Avatar = ({ name, photo, size = 40, square }) => {
+  const [broken, setBroken] = useState(null);
   const en = (name && typeof name === "object" ? name.en : name) || "?";
-  const ini = en.replace(/^(Dr|Prof|Adv)\.\s*/, "").split(/[\s.]+/).filter((w) => /^[A-Za-z]/.test(w)).slice(-2).map((w) => w[0]).join("").toUpperCase();
+  const ini = en.replace(/^(Dr|Prof|Adv)\.\s*/, "").split(/[\s.]+/).filter((w) => /^[A-Za-z]/.test(w)).slice(-2).map((w) => w[0]).join("").toUpperCase() || "?";
   const col = AV[[...en].reduce((a, c) => a + c.charCodeAt(0), 0) % AV.length];
-  return photo ? (
-    <img src={photo} alt="" className="rounded-full object-cover shrink-0 ring-2 ring-white" style={{ width: size, height: size }} />
+  const shape = square ? "rounded-xl" : "rounded-full";
+  return photo && broken !== photo ? (
+    <img src={photo} alt="" loading="lazy" decoding="async" onError={() => setBroken(photo)} className={shape + " object-cover shrink-0 ring-2 ring-white bg-slate-100"} style={{ width: size, height: size }} data-photo="1" />
   ) : (
-    <div className="rounded-full grid place-items-center text-white font-bold shrink-0 ring-2 ring-white" style={{ width: size, height: size, background: `linear-gradient(140deg,${col},#141a45)`, fontSize: Math.round(size * 0.36) }}>
+    <div className={shape + " grid place-items-center text-white font-bold shrink-0 ring-2 ring-white"} style={{ width: size, height: size, background: `linear-gradient(140deg,${col},#141a45)`, fontSize: Math.round(size * 0.36) }} data-photo="0">
       {ini}
     </div>
   );

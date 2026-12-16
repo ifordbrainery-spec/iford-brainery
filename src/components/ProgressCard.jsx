@@ -4,7 +4,7 @@
 import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from './Icon.jsx';
-import { Logo } from './ui.jsx';
+import { Avatar, Logo } from './ui.jsx';
 import { useApp, useFmt } from '../context.js';
 import { YEAR_END, YEAR_START } from '../data/constants.js';
 import { EXAM_CATS, academicYear, examMax, exams } from '../lib/school.js';
@@ -72,11 +72,15 @@ function Card({ sid, only }) {
         </div>
       </header>
 
-      <section className="grid grid-cols-2 gap-x-6 gap-y-1 py-3">
-        {[[t('name'), tx(s.name)], [t('cls'), t('cls' + s.cls)], [t('roll'), s.roll], [t('adm_no'), s.adm_no || '—'], [t('dob'), s.dob ? f.d(s.dob) : '—'], [t('father'), tx(s.father) || '—']].map(([k, v]) => (
-          <div key={k} className="flex gap-2"><span className="text-slate-500 w-28 shrink-0">{k}</span><b className="min-w-0 break-words">{v}</b></div>
-        ))}
-        <div className="col-span-2 flex gap-2"><span className="text-slate-500 w-28 shrink-0">{t('address')}</span><span className="min-w-0">{addrText(s, tx) || '—'}</span></div>
+      <section className="flex gap-4 py-3 items-start">
+        <div className="grid grid-cols-2 gap-x-6 gap-y-1 flex-1 min-w-0">
+          {[[t('name'), tx(s.name)], [t('cls'), t('cls' + s.cls)], [t('roll'), s.roll], [t('adm_no'), s.adm_no || '—'], [t('dob'), s.dob ? f.d(s.dob) : '—'], [t('father'), tx(s.father) || '—']].map(([k, v]) => (
+            <div key={k} className="flex gap-2"><span className="text-slate-500 w-28 shrink-0">{k}</span><b className="min-w-0 break-words">{v}</b></div>
+          ))}
+          <div className="col-span-2 flex gap-2"><span className="text-slate-500 w-28 shrink-0">{t('address')}</span><span className="min-w-0">{addrText(s, tx) || '—'}</span></div>
+        </div>
+        {/* passport-style photo (initials when there is none) */}
+        <div className="pc-photo shrink-0 rounded-xl ring-1 ring-slate-300 p-1 bg-white"><Avatar name={s.name} photo={s.photo} size={92} square /></div>
       </section>
 
       {/* Kitab and School results: two separate tables */}

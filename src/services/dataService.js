@@ -73,7 +73,7 @@ const must = ({ error, data }) => {
 const studentRow = (s) => ({
   id: s.id, class: s.cls, roll: s.roll, name: s.name, dob: s.dob || null, blood: s.blood,
   address: s.address, father: s.father, mother: s.mother, phone: s.phone, emergency: s.emergency,
-  photo: s.photo, batch: s.batch || null, history: s.history || [],
+  ...photoCols(s.photo), batch: s.batch || null, history: s.history || [],
   adm_no: s.adm_no || null, whatsapp: s.whatsapp || null, guardian: s.guardian || null, occupation: s.occupation || null,
   addr: s.addr || null, prev_school: s.prev_school || null,
 });
@@ -123,14 +123,22 @@ function festFromRows([eds, teams, cats, progs, parts, entries, results]) {
 const loadFest = async () => festFromRows(await Promise.all(FEST_TABLES.map((t) => fetchAll(t).catch(() => []))));
 
 
-// Upload a data: URL picked in the browser to the public "photos" bucket.
-async function uploadPhoto(dataUrl, path) {
-  if (!dataUrl || !dataUrl.startsWith('data:')) return dataUrl;
-  const blob = await (await fetch(dataUrl)).blob();
-  const ext = (blob.type.split('/')[1] || 'jpg').replace('jpeg', 'jpg');
-  const file = `${path}-${Date.now()}.${ext}`;
-  check(await supabase.storage.from('photos').upload(file, blob, { upsert: true, contentType: blob.type }));
-  return supabase.storage.from('photos').getPublicUrl(file).data.publicUrl;
+// ── student photos: no storage bucket ──
+// A photo is a small 200 × 200 JPEG data URL (src/lib/photos.js) saved in students.photo_url
+// (supabase/upgrade_015_student_photos.sql). Photos uploaded before to the old "photos" bucket stay in the
+// photo column and keep showing. Until upgrade 015 is run, the data URL goes into the photo column (text) instead,
+// so uploading works straight away.
+let noPhotoUrl = false;
+function photoCols(p) {
+  if (!p) return noPhotoUrl ? { photo: null } : { photo_url: null, photo: null };
+  if (String(p).startsWith('data:')) return noPhotoUrl ? { photo: p } : { photo_url: p, photo: null };
+  return noPhotoUrl ? { photo: p } : { photo: p, photo_url: null }; // an older bucket link, kept as it is
+}
+const photoColMissing = (e) => e?.code === 'PGRST204' || e?.code === '42703' || (/photo_url/.test(String(e?.message || '')) && /column/i.test(String(e?.message || '')));
+async function withPhotoCols(run) {
+  const r = await run();
+  if (r.error && !noPhotoUrl && photoColMissing(r.error)) { noPhotoUrl = true; return run(); }
+  return r;
 }
 
 const SupabaseService = {
@@ -165,7 +173,7 @@ const SupabaseService = {
       students: students.map((r) => ({
         id: r.id, cls: r.class, roll: r.roll, name: r.name, dob: r.dob, blood: r.blood, address: r.address,
         father: r.father, mother: r.mother, phone: r.phone, emergency: r.emergency || { name: '', phone: '' },
-        photo: r.photo, batch: r.batch, history: r.history || [],
+        photo: r.photo_url || r.photo || null, batch: r.batch, history: r.history || [],
         adm_no: r.adm_no, whatsapp: r.whatsapp, guardian: r.guardian, occupation: r.occupation, addr: r.addr,
         prev_school: r.prev_school, aadhaar_last4: r.aadhaar_last4,
       })),
@@ -449,15 +457,12 @@ async function writeAction(a) {
     case 'APP_ST':
       return check(await db.from('applicants').update({ status: a.status }).eq('id', a.id));
     case 'ENROLL':
-      check(await db.from('students').insert(studentRow(a.student)));
+      check(await withPhotoCols(() => db.from('students').insert(studentRow(a.student))));
       return check(await db.from('applicants').update({ status: 'admitted', enrolled_student_id: a.student.id }).eq('id', a.id));
-    case 'PHOTO': {
-      const photo = await uploadPhoto(a.data, `students/${a.sid}`);
-      return check(await db.from('students').update({ photo }).eq('id', a.sid));
-    }
+    case 'PHOTO': // add / change (data URL) or remove (null) one student's photo
+      return must(await withPhotoCols(() => db.from('students').update(photoCols(a.data)).eq('id', a.sid).select('id')));
     case 'STUDENT_SAVE': {
-      const photo = await uploadPhoto(a.s.photo, `students/${a.s.id}`);
-      check(await db.from('students').upsert(studentRow({ ...a.s, photo })));
+      check(await withPhotoCols(() => db.from('students').upsert(studentRow(a.s))));
       if (!a.priv) return undefined;
       return check(await db.from('student_private').upsert({ student_id: a.s.id, aadhaar: a.priv.aadhaar || null, medical_notes: a.priv.medical || null }));
     }
@@ -467,8 +472,6 @@ async function writeAction(a) {
       return check(await db.rpc('delete_class', { p_id: a.id }));
     case 'STUDENT_DEL': { // attendance, marks, fees, points… removed; logins & fest entries unlinked — in one transaction
       check(await db.rpc('delete_student', { p_id: a.id }));
-      const path = String(a.photo || '').split('/storage/v1/object/public/photos/')[1];
-      if (path) { try { await supabase.storage.from('photos').remove([decodeURIComponent(path)]); } catch (e) { /* best effort */ } }
       return undefined;
     }
     case 'SETTING_SAVE':

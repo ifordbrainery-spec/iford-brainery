@@ -42,6 +42,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   .pc-card { box-shadow: none !important; border-radius: 0 !important; margin: 0 auto !important; padding: 0 !important; break-after: page; }
   .pc-card:last-child { break-after: auto; }
   .pc-avoid { break-inside: avoid; }
+  .pc-card, .pc-photo { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   body { background: #fff !important; }
 }
 @page { size: A4; margin: 12mm; }
